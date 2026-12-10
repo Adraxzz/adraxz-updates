@@ -1263,6 +1263,20 @@ async function init() {
   setInterval(tick, 250);
   document.body.classList.remove('booting');
   setTimeout(() => checkUpdate(true).catch(() => {}), 8000);  // look for updates once after start-up
+  showJustUpdated();
+}
+
+// once, right after Adraxz updated itself
+async function showJustUpdated() {
+  const info = await host()?.just_updated?.().catch(() => null);
+  if (!info) return;
+  $('#updTitle').textContent = `Adraxz updated to ${info.version}`;
+  $('#updNotes').textContent = info.notes || '';
+  const card = $('#updated');
+  card.hidden = false;
+  const close = () => { card.hidden = true; };
+  $('#updOk').onclick = close;
+  setTimeout(close, 15000);
 }
 
 init();

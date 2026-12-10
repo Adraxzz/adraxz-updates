@@ -1,14 +1,14 @@
 {
- "version": "1.1.1",
- "notes": "Test update: checks that updating from GitHub works",
+ "version": "1.1.2",
+ "notes": "Test update: this message shows updates work. Updates also download more reliably now.",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
    "sha256": "dc45e4a3689d2420338d447e0048b43ca1426a201510e003ee7c57aed4ec0c82"
   },
   "_internal/adraxz_core.py": {
-   "size": 43759,
-   "sha256": "34dc24b7d0f83f5c22a5999f8d78417a8165a8984c31c18f890ba6bbac69e7bd"
+   "size": 45099,
+   "sha256": "6a7d3fc0adbaafc8887812a5cd1a98de539ed8b430cbbe95621791985d38fcaa"
   },
   "_internal/base_library.zip": {
    "size": 1333717,
@@ -135,8 +135,8 @@
    "sha256": "37fedcffbf73c4eb9f058f47677cb33203a436ff9390e4d38a8e01c9dad28e0b"
   },
   "_internal/ui/app.js": {
-   "size": 64567,
-   "sha256": "1cec85041ec2de402620ce49eb8fd42ac11898a139b10a60231adfe22ed55d97"
+   "size": 65045,
+   "sha256": "992d406a1700586621885df7f9310a930f967b98e962b005f76a81571751d27a"
   },
   "_internal/ui/art.js": {
    "size": 6010,
@@ -147,8 +147,8 @@
    "sha256": "7dda6a939e16551c68758a4ee8133811078a4ac387109e090f3d1cfa92dff31c"
   },
   "_internal/ui/index.html": {
-   "size": 11927,
-   "sha256": "4873f8ca790421461a9dd2d8d926bf1158d7502af9f0293948392b24f651486d"
+   "size": 12130,
+   "sha256": "412d043b9e53fa563951d7675efca0176f444b698f7a8796b013b35a4e2c4352"
   },
   "_internal/ui/logo.png": {
    "size": 17437,
@@ -159,8 +159,8 @@
    "sha256": "ebe0388904d551ab5c748e2cdb524a3d4346dcab55cfccdb0c20ae2b67b0fc1f"
   },
   "_internal/ui/style.css": {
-   "size": 26776,
-   "sha256": "f3d4642d74dc9be74c3b726a7101af51c7747742e926d364a6b20552d505e1bb"
+   "size": 27686,
+   "sha256": "cb714d71ca4f0e0b70282adb7d79b61abe5e998953973e413305204cfb1dbbe2"
   },
   "_internal/ui/widget.css": {
    "size": 4694,

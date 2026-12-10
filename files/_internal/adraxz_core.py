@@ -19,7 +19,7 @@ import webbrowser
 from ctypes import wintypes
 
 
-VERSION = "1.1.1"  # raise this for every update you publish
+VERSION = "1.1.2"  # raise this for every update you publish
 # ADRAXZ_DATA / ADRAXZ_PORT only exist so tests can run a second copy beside your real one
 LOG_DIR = os.environ.get("ADRAXZ_DATA") or os.path.join(os.environ.get("LOCALAPPDATA", "."), "MonoPlayer")
 
@@ -277,6 +277,18 @@ class Api:
     def app_version(self):
         return VERSION
 
+    def just_updated(self):
+        """Once, after an update: what it was, for the "updated" card. Then None."""
+        if "--after-update" not in sys.argv:
+            return None
+        try:
+            with open(LAST_UPDATE_FILE, encoding="utf-8") as f:
+                info = json.load(f)
+            os.remove(LAST_UPDATE_FILE)
+            return info if info.get("version") == VERSION else None
+        except (OSError, ValueError):
+            return None
+
     def check_update(self):
         return _updater.check()
 
@@ -416,6 +428,7 @@ def _run_js(win, code):
 # from its own, checks each one, then swaps them in and restarts. See make_update.py.
 UPDATE_URL = "https://raw.githubusercontent.com/Adraxzz/adraxz-updates/main/"  # adraxz-config.json can override
 NEVER_REPLACE = {"adraxz-config.json", "READ ME FIRST.txt"}  # yours, not part of updates
+LAST_UPDATE_FILE = os.path.join(DATA_DIR, "last-update.json")  # for the "just updated" card
 
 
 def _update_base():
@@ -433,6 +446,19 @@ def _download(url, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": "Adraxz-updater", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
+
+
+def _download_file(base, rel, sha256):
+    """One update file, checked against its fingerprint. GitHub's file server can keep an old
+    copy for about 5 minutes after a push, so ask for this exact version (?v=), and if an old
+    copy still comes back, try once more with a one-off address."""
+    from urllib.parse import quote
+    url = base + "files/" + quote(rel)
+    for extra in (f"?v={sha256[:16]}", f"?v={sha256[:16]}&t={time.time_ns()}"):
+        data = _download(url + extra)
+        if hashlib.sha256(data).hexdigest() == sha256:
+            return data
+    raise RuntimeError(f"{rel} arrived damaged (GitHub may still be publishing it: try again in a few minutes)")
 
 
 def _file_sha256(path):
@@ -485,7 +511,6 @@ class Updater:
 
     def install(self):
         """Download, check, swap in, restart. If anything fails, the old files stay."""
-        from urllib.parse import quote
         with self.lock:
             if not self.plan or not self.plan[2]:
                 return {"status": "error", "message": "Check for updates first"}
@@ -494,9 +519,7 @@ class Updater:
             shutil.rmtree(stage, ignore_errors=True)
             try:
                 for rel in changed:
-                    data = _download(base + "files/" + quote(rel))
-                    if hashlib.sha256(data).hexdigest() != man["files"][rel]["sha256"]:
-                        raise RuntimeError(f"{rel} arrived damaged")
+                    data = _download_file(base, rel, man["files"][rel]["sha256"])
                     dst = os.path.join(stage, *rel.split("/"))
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
                     with open(dst, "wb") as f:
@@ -529,6 +552,11 @@ class Updater:
                 return {"status": "error", "message": f"Couldn't install: {e}. Is Adraxz in a folder you can write to?"}
             shutil.rmtree(stage, ignore_errors=True)
             log(f"updated {VERSION} -> {man.get('version')} ({len(changed)} files)")
+            try:
+                with open(LAST_UPDATE_FILE, "w", encoding="utf-8") as f:
+                    json.dump({"from": VERSION, "version": man.get("version"), "notes": man.get("notes", "")}, f)
+            except OSError:
+                pass
             # start the new Adraxz, then close this one (the new one waits for the port)
             subprocess.Popen([sys.executable, "--after-update"], cwd=APP_DIR,
                              creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | NEW_PROCESS_GROUP

@@ -298,6 +298,19 @@ body.paused .playbtn .i-pause, body:not(.paused) .playbtn .i-play { display: non
   box-shadow: 0 12px 30px rgba(0,0,0,.5); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* shown once after an update */
+.updated {
+  position: fixed; left: 50%; top: 70px; z-index: 31; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; padding: 14px 16px 14px 18px; border-radius: 16px;
+  background: rgba(22,22,26,.92); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 18px 50px rgba(0,0,0,.6);
+  backdrop-filter: blur(20px); animation: updIn .5s cubic-bezier(.2,.8,.2,1.1);
+}
+.updated[hidden] { display: none; }
+.updated img { width: 46px; filter: drop-shadow(0 0 12px rgba(255,255,255,.35)); }
+.updated b { display: block; font-size: 15.5px; font-weight: 650; }
+.updated small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); max-width: 340px; }
+.updated small:empty { display: none; }
+@keyframes updIn { from { opacity: 0; transform: translate(-50%, -16px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 body.booting .shell { opacity: 0; }
 .shell { transition: opacity .3s; }

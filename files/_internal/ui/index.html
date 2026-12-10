@@ -93,6 +93,7 @@
       </div>
     </div>
     <div class="np-main">
+      <div class="np-left">
       <img class="np-art" id="npArt" alt="" title="Back to library">
       <div class="np-title" id="npTitle"></div>
       <div class="np-artist" id="npArtist"></div>
@@ -106,6 +107,8 @@
         </button>
         <button class="icon big" id="npNext" title="Next"><svg viewBox="0 0 24 24" class="solid"><rect x="17.1" y="5" width="2.4" height="14" rx=".6"/><path d="M4.5 5.6v12.8c0 .6.7 1 1.2.6l9.3-6.4c.4-.3.4-.9 0-1.2L5.7 5c-.5-.4-1.2 0-1.2.6z"/></svg></button>
       </div>
+      </div>
+      <div class="np-lyrics" id="npLyrics"><div class="lyr" id="npLyr"></div></div>
     </div>
   </section>
 </div>
@@ -162,6 +165,7 @@
   <label class="s-row"><span><b>Remember volume</b><small>Start at the level you left it on</small></span><input type="checkbox" class="tgl" data-set="rememberVolume"></label>
 
   <div class="s-label">Appearance</div>
+  <label class="s-row"><span><b>Lyrics</b><small>Show the words next to the cover in Now Playing</small></span><input type="checkbox" class="tgl" data-set="lyrics"></label>
   <label class="s-row"><span><b>Ambient glow</b><small>Blur the cover art into the background</small></span><input type="checkbox" class="tgl" data-set="glow"></label>
   <div class="s-row col"><span><b>Glass</b><small>How see-through the window is</small></span>
     <div class="slider glass" id="glassSlider"><div class="fill"></div><div class="knob"></div></div></div>

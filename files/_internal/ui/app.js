@@ -44,7 +44,7 @@ const state = {
   me: null,
 };
 /* ------------------------------------------------------------------ settings */
-const SETTINGS_DEFAULT = { builtin: true, autoLaunch: true, closeSpotify: true, rememberVolume: true, glow: true, glass: 0.42, size: 'small', onTop: false, widget: false, discord: false, discordId: '' };
+const SETTINGS_DEFAULT = { builtin: true, autoLaunch: true, closeSpotify: true, rememberVolume: true, glow: true, lyrics: true, glass: 0.42, size: 'small', onTop: false, widget: false, discord: false, discordId: '' };
 const settings = { ...SETTINGS_DEFAULT, ...(store.get('settings') || {}) };
 const ZOOM = { small: 0.82, large: 1 };
 function saveSettings() {
@@ -850,6 +850,8 @@ function syncNP(img) {
   NP.title.textContent = P.title.textContent;
   NP.artist.textContent = P.artist.textContent;
   NP.dur.textContent = fmt(it.duration_ms);
+  NP.el.classList.toggle('with-lyrics', settings.lyrics !== false);
+  if (settings.lyrics !== false) loadLyrics(it);
   if (wave.id !== it.id) {  // a new shape for every song
     wave.id = it.id;
     let h = 2166136261;
@@ -857,6 +859,77 @@ function syncNP(img) {
     const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296);
     wave.seed = Array.from({ length: 9 }, rnd);
   }
+}
+
+/* lyrics (from LRCLIB, through app.py): the line being sung lights up and stays in view */
+const LYR = { box: $('#npLyrics'), el: $('#npLyr'), key: null, data: null, idx: -2, failedAt: 0, handsOffUntil: 0, jump: true };
+
+function lyrMsg(text) {
+  LYR.data = null;
+  LYR.el.className = 'lyr msg';
+  LYR.el.textContent = text;
+}
+
+async function loadLyrics(it) {
+  const key = it.id || it.uri || it.name;
+  if (LYR.key === key && !(LYR.failedAt && Date.now() - LYR.failedAt > 30000)) return;
+  LYR.key = key; LYR.failedAt = 0; LYR.idx = -2; LYR.jump = true;
+  LYR.box.scrollTop = 0;
+  if (state.demo) return lyrMsg('Lyrics show up for songs from your Spotify account');
+  if (it.type === 'episode') return lyrMsg('No lyrics for podcasts');
+  if (!host()?.lyrics) return lyrMsg('Lyrics work in the Adraxz app');
+  lyrMsg('');
+  const loading = setTimeout(() => { if (LYR.key === key && !LYR.data) lyrMsg('Looking for lyrics…'); }, 500);
+  let r;
+  try { r = await host().lyrics(it.name, it.artists?.[0]?.name || '', it.album?.name || '', it.duration_ms || 0); }
+  catch { r = { error: true }; }
+  clearTimeout(loading);
+  if (LYR.key !== key) return;  // the song changed meanwhile
+  if (r?.error) { LYR.failedAt = Date.now(); return lyrMsg("Couldn't load lyrics. Check your internet connection."); }
+  if (!r) return lyrMsg('No lyrics found for this song');
+  if (r.instrumental) return lyrMsg('♪  Instrumental  ♪');
+  LYR.data = r;
+  LYR.el.className = r.synced ? 'lyr' : 'lyr plain';
+  LYR.el.textContent = '';
+  if (!r.synced) {
+    const note = document.createElement('div');
+    note.className = 'lyr-note'; note.textContent = 'These lyrics aren’t timed to the music';
+    LYR.el.append(note);
+  }
+  for (const line of r.lines) {
+    const d = document.createElement('div');
+    d.className = 'l';
+    d.textContent = line.text || (r.synced ? '♪' : '');
+    if (r.synced && !line.text) d.classList.add('gap');
+    if (r.synced) d.onclick = () => {  // jump to this line
+      LYR.handsOffUntil = 0;
+      control(`/me/player/seek?position_ms=${line.t}`, 'PUT', null, () => { state.pb.progress_ms = line.t; state.pbAt = performance.now(); });
+    };
+    LYR.el.append(d);
+  }
+  if (!r.synced) LYR.box.scrollTop = 0;
+}
+
+function lyrScroll(smooth) {
+  const el = LYR.el.children[Math.max(0, LYR.idx)];
+  if (!el) return;
+  const top = el.offsetTop - LYR.box.clientHeight * 0.36 + el.offsetHeight / 2;
+  LYR.box.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+function tickLyrics() {
+  if (!LYR.data?.synced || !NP.el.classList.contains('with-lyrics')) return;
+  const pos = curPos() + 200;  // light up a moment early, like a karaoke screen
+  const lines = LYR.data.lines;
+  let i = -1;
+  while (i + 1 < lines.length && lines[i + 1].t <= pos) i++;
+  const now = performance.now();
+  if (LYR.handsOffUntil && now > LYR.handsOffUntil) { LYR.handsOffUntil = 0; lyrScroll(true); }
+  if (i === LYR.idx) return;
+  LYR.idx = i;
+  [...LYR.el.children].forEach((d, n) => { d.classList.toggle('past', n < i); d.classList.toggle('now', n === i); });
+  if (!LYR.handsOffUntil) lyrScroll(!LYR.jump);
+  LYR.jump = false;
 }
 
 // controls fade out after a few seconds without mouse movement
@@ -876,6 +949,7 @@ function npLoop(now) {
   wave.amp += ((playing ? 1 : 0.16) - wave.amp) * Math.min(1, dt * 2.5);
   wave.t += dt * (0.25 + 0.75 * wave.amp);
   drawWave();
+  tickLyrics();
   if (state.pb?.item) NP.pos.textContent = fmt(curPos());
 }
 
@@ -949,6 +1023,8 @@ function bindNP() {
       if (w === 'close') (host() ? host().close() : window.close());
     };
   });
+  // scrolling the lyrics yourself pauses following the song for a few seconds
+  ['wheel', 'pointerdown'].forEach((ev) => LYR.box.addEventListener(ev, () => { LYR.handsOffUntil = performance.now() + 4000; }, { passive: true }));
   NP.canvas.addEventListener('pointerdown', (e) => {
     const r = NP.canvas.getBoundingClientRect();
     const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
@@ -1220,6 +1296,7 @@ function bindSettings() {
     saveSettings(); applyLook();
     if (t.dataset.set === 'onTop') { try { host()?.set_on_top(t.checked); } catch { /* preview */ } }
     if (t.dataset.set === 'widget') { try { host()?.set_widget(t.checked); } catch { /* preview */ } }
+    if (t.dataset.set === 'lyrics' && npOpen) { LYR.key = null; renderPlayer(); }
     if (t.dataset.set === 'discord') { pushDiscord(true); setTimeout(renderDiscordStatus, 1500); }
     if (t.dataset.set === 'builtin') { t.checked ? startWebPlayer() : stopWebPlayer(); renderPlayerStatus(); }
   }));

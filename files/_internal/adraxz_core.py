@@ -9,6 +9,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -19,7 +20,7 @@ import webbrowser
 from ctypes import wintypes
 
 
-VERSION = "1.1.3"  # raise this for every update you publish
+VERSION = "1.1.4"  # raise this for every update you publish
 # ADRAXZ_DATA / ADRAXZ_PORT only exist so tests can run a second copy beside your real one
 LOG_DIR = os.environ.get("ADRAXZ_DATA") or os.path.join(os.environ.get("LOCALAPPDATA", "."), "MonoPlayer")
 
@@ -296,6 +297,10 @@ class Api:
     def check_update(self):
         return _updater.check()
 
+    def lyrics(self, title, artist, album, duration_ms):
+        """Lyrics for the Now Playing view, from LRCLIB (Spotify's API has none)."""
+        return _lyrics.get(title, artist, album, duration_ms)
+
     def install_update(self):
         return _updater.install()
 
@@ -443,6 +448,83 @@ def _update_base():
         url = ""
     url = url or UPDATE_URL
     return url.rstrip("/") + "/" if url else ""
+
+
+class Lyrics:
+    """Song lyrics from LRCLIB (lrclib.net), a free, open lyrics library with timings for
+    each line. Only the song's title, artist, album and length are sent."""
+    API = "https://lrclib.net/api/"
+
+    def __init__(self):
+        self.cache = {}
+        self.lock = threading.Lock()
+
+    def _ask(self, path, **query):
+        import urllib.error, urllib.parse, urllib.request
+        url = self.API + path + "?" + urllib.parse.urlencode(query)
+        req = urllib.request.Request(url, headers={"User-Agent": f"Adraxz {VERSION} (https://github.com/Adraxzz/Adraxz-music)"})
+        try:
+            with urllib.request.urlopen(req, timeout=12) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise
+
+    @staticmethod
+    def _parse(found):
+        """LRCLIB's answer as {"synced": bool, "lines": [{"t": ms, "text": str}]} or {"instrumental": True}."""
+        if found.get("instrumental"):
+            return {"instrumental": True}
+        lines = []
+        for row in (found.get("syncedLyrics") or "").splitlines():
+            stamps = re.findall(r"\[(\d+):(\d+(?:\.\d+)?)\]", row)
+            text = re.sub(r"\[[^\]]*\]", "", row).strip()
+            for m, sec in stamps:  # a line can have several times (a repeated chorus)
+                lines.append({"t": int((int(m) * 60 + float(sec)) * 1000), "text": text})
+        if lines:
+            lines.sort(key=lambda l: l["t"])
+            return {"synced": True, "lines": lines}
+        plain = [l.strip() for l in (found.get("plainLyrics") or "").splitlines()]
+        if any(plain):
+            return {"synced": False, "lines": [{"t": 0, "text": l} for l in plain]}
+        return None
+
+    def _find(self, title, artist, album, secs):
+        found = self._ask("get", track_name=title, artist_name=artist, album_name=album, duration=secs)
+        if found and (found.get("syncedLyrics") or found.get("instrumental")):
+            return found
+        # no exact match (or no timings): search, and take a close length, timed lyrics first
+        results = self._ask("search", track_name=title, artist_name=artist) or []
+        close = [r for r in results if abs((r.get("duration") or 0) - secs) <= 4]
+        close.sort(key=lambda r: (not r.get("syncedLyrics"), abs((r.get("duration") or 0) - secs)))
+        return close[0] if close else found
+
+    def get(self, title, artist, album, duration_ms):
+        key = (title, artist, round((duration_ms or 0) / 1000))
+        with self.lock:
+            if key in self.cache:
+                return self.cache[key]
+        secs = key[2]
+        result = None
+        try:
+            found = self._find(title, artist, album or "", secs)
+            if not found:  # "Song - Remastered 2011", "Song (feat. X)": try the bare title
+                bare = re.sub(r"\s+[-\u2013]\s+.*$|\s*[\(\[](feat|with|ft)\.?\s[^\)\]]*[\)\]]", "", title, flags=re.I).strip()
+                if bare and bare != title:
+                    found = self._find(bare, artist, album or "", secs)
+            result = self._parse(found) if found else None
+        except Exception as e:
+            log(f"lyrics lookup failed: {e}")
+            return {"error": True}  # not cached: try again next time
+        with self.lock:
+            if len(self.cache) > 200:
+                self.cache.clear()
+            self.cache[key] = result
+        return result
+
+
+_lyrics = Lyrics()
 
 
 def _download(url, timeout=30):

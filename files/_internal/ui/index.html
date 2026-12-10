@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Adraxz</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="booting">
+<div class="glow" id="glow"></div>
+
+
+<div class="shell">
+  <header class="top pywebview-drag-region">
+    <button class="brand" id="brand" title="Account"><img src="/mark.png" alt="Adraxz" draggable="false"></button>
+    <nav class="tabs" id="tabs">
+      <button data-tab="albums">Albums</button>
+      <button data-tab="songs">Songs</button>
+      <button data-tab="playlists">Playlists</button>
+    </nav>
+    <label class="search">
+      <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      <input id="q" type="text" placeholder="Search for artists or albums..." autocomplete="off" spellcheck="false">
+    </label>
+    <button class="connect-pill" id="connectPill">Connect Spotify</button>
+    <button class="gear" id="gear" title="Settings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.4 7.4 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg>
+    </button>
+    <div class="winctl">
+      <button id="wMin" title="Minimize"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="wMax" title="Maximize"><svg viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1"/></svg></button>
+      <button id="wClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <main class="content" id="content"></main>
+
+    <aside class="player" id="player">
+      <div class="art-wrap"><img class="art" id="pArt" alt=""></div>
+      <div class="meta">
+        <div class="titles">
+          <div class="p-title" id="pTitle"></div>
+          <div class="p-artist" id="pArtist"></div>
+        </div>
+        <button class="icon heart" id="pLike" title="Save to Liked Songs">
+          <svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.2-9.4C1.6 7.6 3.9 4.5 7.3 4.5c2 0 3.6 1.1 4.7 2.7 1.1-1.6 2.7-2.7 4.7-2.7 3.4 0 5.7 3.1 4.5 6.6-1.7 4.8-9.2 9.4-9.2 9.4z"/></svg>
+        </button>
+      </div>
+      <div class="slider seek" id="pSeek"><div class="fill"></div><div class="knob"></div></div>
+      <div class="times"><span id="pPos">0:00</span><span id="pDur">0:00</span></div>
+      <div class="controls">
+        <button class="icon dim" id="pShuffle" title="Shuffle">
+          <svg viewBox="0 0 24 24"><path d="M3 7h3.5c2.2 0 3.6 1.2 4.8 3.2l1.4 2.6c1.2 2 2.6 3.2 4.8 3.2H21M18 13l3 3-3 3M3 17h3.5c1.3 0 2.3-.4 3.1-1.2M14.4 8.2c.8-.8 1.8-1.2 3.1-1.2H21M18 4l3 3-3 3"/></svg>
+        </button>
+        <button class="icon big" id="pPrev" title="Previous">
+          <svg viewBox="0 0 24 24" class="solid"><rect x="4.5" y="5" width="2.4" height="14" rx=".6"/><path d="M19.5 5.6v12.8c0 .6-.7 1-1.2.6L9 12.6c-.4-.3-.4-.9 0-1.2l9.3-6.4c.5-.4 1.2 0 1.2.6z"/></svg>
+        </button>
+        <button class="playbtn" id="pPlay" title="Play / Pause">
+          <svg viewBox="0 0 24 24" class="solid i-pause"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>
+          <svg viewBox="0 0 24 24" class="solid i-play"><path d="M7.5 4.8v14.4c0 .8.9 1.3 1.6.8l11-7.2c.6-.4.6-1.2 0-1.6l-11-7.2c-.7-.5-1.6 0-1.6.8z"/></svg>
+        </button>
+        <button class="icon big" id="pNext" title="Next">
+          <svg viewBox="0 0 24 24" class="solid"><rect x="17.1" y="5" width="2.4" height="14" rx=".6"/><path d="M4.5 5.6v12.8c0 .6.7 1 1.2.6l9.3-6.4c.4-.3.4-.9 0-1.2L5.7 5c-.5-.4-1.2 0-1.2.6z"/></svg>
+        </button>
+        <button class="icon dim" id="pRepeat" title="Repeat">
+          <svg viewBox="0 0 24 24"><path d="M17 3.5 20 6.5l-3 3M20 6.5H8a4 4 0 0 0-4 4v1M7 20.5 4 17.5l3-3M4 17.5h12a4 4 0 0 0 4-4v-1"/></svg>
+          <span class="one">1</span>
+        </button>
+      </div>
+      <div class="volume">
+        <button class="icon dim" id="pMute" title="Mute">
+          <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" class="solid-ish"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a8 8 0 0 1 0 11"/></svg>
+        </button>
+        <div class="slider vol" id="pVol"><div class="fill"></div><div class="knob"></div></div>
+        <button class="icon dim" id="pDevices" title="Devices">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="15" height="11" rx="1.5"/><path d="M7 19.5h6"/><rect x="15.5" y="9.5" width="5.5" height="10" rx="1.2" fill="#121214"/></svg>
+        </button>
+      </div>
+      <div class="devices" id="devices" hidden></div>
+    </aside>
+  </div>
+
+  <!-- full-window "Now Playing" view, opened by clicking the cover -->
+  <section class="np" id="np" hidden>
+    <div class="np-bg" id="npBg"></div>
+    <div class="np-top pywebview-drag-region">
+      <button class="np-btn" id="npClose" title="Back (Esc)"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="winctl">
+        <button data-w="min" title="Minimize"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button data-w="max" title="Maximize"><svg viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1"/></svg></button>
+        <button data-w="close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+    </div>
+    <div class="np-main">
+      <img class="np-art" id="npArt" alt="" title="Back to library">
+      <div class="np-title" id="npTitle"></div>
+      <div class="np-artist" id="npArtist"></div>
+      <div class="np-wave"><canvas id="npWave" title="Click to jump"></canvas></div>
+      <div class="np-times"><span id="npPos">0:00</span><span id="npDur">0:00</span></div>
+      <div class="np-ctl">
+        <button class="icon big" id="npPrev" title="Previous"><svg viewBox="0 0 24 24" class="solid"><rect x="4.5" y="5" width="2.4" height="14" rx=".6"/><path d="M19.5 5.6v12.8c0 .6-.7 1-1.2.6L9 12.6c-.4-.3-.4-.9 0-1.2l9.3-6.4c.5-.4 1.2 0 1.2.6z"/></svg></button>
+        <button class="playbtn sm" id="npPlay" title="Play / Pause">
+          <svg viewBox="0 0 24 24" class="solid i-pause"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>
+          <svg viewBox="0 0 24 24" class="solid i-play"><path d="M7.5 4.8v14.4c0 .8.9 1.3 1.6.8l11-7.2c.6-.4.6-1.2 0-1.6l-11-7.2c-.7-.5-1.6 0-1.6.8z"/></svg>
+        </button>
+        <button class="icon big" id="npNext" title="Next"><svg viewBox="0 0 24 24" class="solid"><rect x="17.1" y="5" width="2.4" height="14" rx=".6"/><path d="M4.5 5.6v12.8c0 .6.7 1 1.2.6l9.3-6.4c.4-.3.4-.9 0-1.2L5.7 5c-.5-.4-1.2 0-1.2.6z"/></svg></button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- connect dialog -->
+<div class="modal" id="connect" hidden>
+  <div class="dialog">
+    <h3>Connect your Spotify account</h3>
+    <p class="lede">Adraxz talks to Spotify through its official Web API. You need a free developer app (one minute, done once).</p>
+    <ol>
+      <li>Open the <a href="#" data-ext="https://developer.spotify.com/dashboard">Spotify Developer Dashboard</a> and click <b>Create app</b>.</li>
+      <li>Add this <b>Redirect URI</b> and tick <b>Web API</b>:
+        <div class="copyrow"><code id="redirectUri"></code><button id="copyRedirect">Copy</button></div>
+      </li>
+      <li>Save, then paste the app's <b>Client ID</b> here:</li>
+    </ol>
+    <input id="clientId" type="text" placeholder="Client ID" spellcheck="false" autocomplete="off">
+    <p class="note">Controlling playback needs Spotify Premium. Music plays on a Spotify device: the desktop app (Adraxz can start it minimized), your phone or a speaker.</p>
+    <div class="actions">
+      <button class="ghost" data-close>Not now</button>
+      <button class="primary" id="doConnect">Connect</button>
+    </div>
+  </div>
+</div>
+
+<!-- small text prompt -->
+<div class="modal" id="prompt" hidden>
+  <div class="dialog small">
+    <h3 id="promptTitle"></h3>
+    <input id="promptInput" type="text" spellcheck="false" autocomplete="off">
+    <div class="actions">
+      <button class="ghost" data-close>Cancel</button>
+      <button class="primary" id="promptOk">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- settings popup -->
+<div class="settings" id="settings" hidden>
+  <div class="s-head"><h3>Settings</h3><button class="s-close" data-close-settings title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+
+  <div class="s-label">Accounts</div>
+  <div class="acct" id="acct"></div>
+
+  <div class="s-label">Player</div>
+  <label class="s-row"><span><b>Built-in player</b><small>Play music in Adraxz itself, no Spotify app needed</small></span><input type="checkbox" class="tgl" data-set="builtin"></label>
+  <div class="pstat" id="pstat"></div>
+
+  <div class="s-label">Playback</div>
+  <label class="s-row"><span><b>Open Spotify when needed</b><small>If the built-in player is off or can’t play, start the Spotify app</small></span><input type="checkbox" class="tgl" data-set="autoLaunch"></label>
+  <label class="s-row"><span><b>Close Spotify with Adraxz</b><small>If Adraxz started the Spotify app, close it when Adraxz closes</small></span><input type="checkbox" class="tgl" data-set="closeSpotify"></label>
+  <label class="s-row"><span><b>Remember volume</b><small>Start at the level you left it on</small></span><input type="checkbox" class="tgl" data-set="rememberVolume"></label>
+
+  <div class="s-label">Appearance</div>
+  <label class="s-row"><span><b>Ambient glow</b><small>Blur the cover art into the background</small></span><input type="checkbox" class="tgl" data-set="glow"></label>
+  <div class="s-row col"><span><b>Glass</b><small>How see-through the window is</small></span>
+    <div class="slider glass" id="glassSlider"><div class="fill"></div><div class="knob"></div></div></div>
+  <div class="s-row"><span><b>Window size</b><small>Scales the whole app</small></span>
+    <div class="seg" id="sizeSeg"><button data-size="small">Small</button><button data-size="large">Large</button></div></div>
+
+  <div class="s-label">Window</div>
+  <label class="s-row"><span><b>Mini player</b><small>A small player that stays on top. Drag it anywhere</small></span><input type="checkbox" class="tgl" data-set="widget"></label>
+  <label class="s-row"><span><b>Always on top</b><small>Keep Adraxz above other windows</small></span><input type="checkbox" class="tgl" data-set="onTop"></label>
+
+  <div class="s-label">Discord</div>
+  <label class="s-row"><span><b>Discord status</b><small>Show the song you’re playing on your Discord profile</small></span><input type="checkbox" class="tgl" data-set="discord"></label>
+  <div class="s-row col"><span><b>Application ID</b><small>From your app at <a href="#" id="discordHelp">discord.com/developers</a>. Upload the A logo there as an art asset named <code>adraxz</code></small></span>
+    <input class="s-input" id="discordId" type="text" inputmode="numeric" placeholder="e.g. 1234567890123456789" spellcheck="false" autocomplete="off">
+    <small class="s-stat" id="discordStat"></small></div>
+
+  <div class="s-label">About</div>
+  <div class="s-row"><span><b>Adraxz <span id="appVer"></span></b><small id="updStat">Updates download only the files that changed</small></span>
+    <button class="sbtn" id="updBtn">Check for updates</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/art.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

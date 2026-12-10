@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Adraxz mini player</title>
+<link rel="stylesheet" href="/widget.css">
+</head>
+<body>
+<div class="w pywebview-drag-region" id="w">
+  <div class="art-box pywebview-drag-region">
+    <img class="art pywebview-drag-region" id="art" alt="" draggable="false">
+    <img class="badge pywebview-drag-region" src="/mark.png" alt="" draggable="false">
+  </div>
+
+  <div class="info pywebview-drag-region">
+    <div class="line1 pywebview-drag-region">
+      <div class="title pywebview-drag-region" id="title">Nothing playing</div>
+      <button class="ic heart" id="like" title="Save to Liked Songs">
+        <svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.2-9.4C1.6 7.6 3.9 4.5 7.3 4.5c2 0 3.6 1.1 4.7 2.7 1.1-1.6 2.7-2.7 4.7-2.7 3.4 0 5.7 3.1 4.5 6.6-1.7 4.8-9.2 9.4-9.2 9.4z"/></svg>
+      </button>
+    </div>
+    <div class="artist pywebview-drag-region" id="artist">Play something in Adraxz</div>
+    <div class="seekrow pywebview-drag-region">
+      <span class="t" id="pos">0:00</span>
+      <div class="bar" id="seek"><div class="fill" id="seekFill"></div><div class="knob" id="seekKnob"></div></div>
+      <span class="t" id="dur">0:00</span>
+    </div>
+  </div>
+
+  <div class="side pywebview-drag-region">
+    <div class="top pywebview-drag-region">
+      <button class="ic sm" id="open" title="Open Adraxz">
+        <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>
+      </button>
+      <button class="ic sm" id="close" title="Hide mini player (turn it back on in Settings)">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="ctl pywebview-drag-region">
+      <button class="ic dim" id="shuffle" title="Shuffle">
+        <svg viewBox="0 0 24 24"><path d="M3 7h3.5c2.2 0 3.6 1.2 4.8 3.2l1.4 2.6c1.2 2 2.6 3.2 4.8 3.2H21M18 13l3 3-3 3M3 17h3.5c1.3 0 2.3-.4 3.1-1.2M14.4 8.2c.8-.8 1.8-1.2 3.1-1.2H21M18 4l3 3-3 3"/></svg>
+      </button>
+      <button class="ic" id="prev" title="Previous">
+        <svg viewBox="0 0 24 24" class="solid"><rect x="4.5" y="5" width="2.4" height="14" rx=".6"/><path d="M19.5 5.6v12.8c0 .6-.7 1-1.2.6L9 12.6c-.4-.3-.4-.9 0-1.2l9.3-6.4c.5-.4 1.2 0 1.2.6z"/></svg>
+      </button>
+      <button class="play" id="play" title="Play / Pause">
+        <svg viewBox="0 0 24 24" class="solid i-pause"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>
+        <svg viewBox="0 0 24 24" class="solid i-play"><path d="M7.5 4.8v14.4c0 .8.9 1.3 1.6.8l11-7.2c.6-.4.6-1.2 0-1.6l-11-7.2c-.7-.5-1.6 0-1.6.8z"/></svg>
+      </button>
+      <button class="ic" id="next" title="Next">
+        <svg viewBox="0 0 24 24" class="solid"><rect x="17.1" y="5" width="2.4" height="14" rx=".6"/><path d="M4.5 5.6v12.8c0 .6.7 1 1.2.6l9.3-6.4c.4-.3.4-.9 0-1.2L5.7 5c-.5-.4-1.2 0-1.2.6z"/></svg>
+      </button>
+      <button class="ic dim" id="repeat" title="Repeat">
+        <svg viewBox="0 0 24 24"><path d="M17 3.5 20 6.5l-3 3M20 6.5H8a4 4 0 0 0-4 4v1M7 20.5 4 17.5l3-3M4 17.5h12a4 4 0 0 0 4-4v-1"/></svg>
+        <span class="one">1</span>
+      </button>
+    </div>
+  </div>
+</div>
+<script src="/widget.js"></script>
+</body>
+</html>

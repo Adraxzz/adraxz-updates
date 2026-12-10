@@ -20,7 +20,7 @@ import webbrowser
 from ctypes import wintypes
 
 
-VERSION = "1.1.4"  # raise this for every update you publish
+VERSION = "1.1.5"  # raise this for every update you publish
 # ADRAXZ_DATA / ADRAXZ_PORT only exist so tests can run a second copy beside your real one
 LOG_DIR = os.environ.get("ADRAXZ_DATA") or os.path.join(os.environ.get("LOCALAPPDATA", "."), "MonoPlayer")
 
@@ -525,6 +525,25 @@ class Lyrics:
 
 
 _lyrics = Lyrics()
+
+
+def _memory_saver(window, low):
+    """While the window is minimized, ask WebView2 to give back memory it doesn't need now
+    (caches, unused JavaScript memory): about 25-30 MB. Music keeps playing."""
+    def on_ui_thread():  # WebView2 may only be touched from the window's own thread
+        try:
+            from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel as Level
+            core = form.webview.CoreWebView2
+            if core is not None:
+                core.MemoryUsageTargetLevel = Level.Low if low else Level.Normal
+        except Exception as e:  # older WebView2 without this: nothing to save
+            log(f"memory saver: {e}")
+    try:
+        from System import Action
+        form = window.native
+        form.BeginInvoke(Action(on_ui_thread))  # don't wait: this may run on that thread already
+    except Exception as e:
+        log(f"memory saver: {e}")
 
 
 def _download(url, timeout=30):
@@ -1085,9 +1104,18 @@ def main():
     flags = "--autoplay-policy=no-user-gesture-required"
     # Run Spotify's player frame in the same process as Adraxz's page instead of a
     # separate sandbox (saves ~30-40 MB). Both are trusted code; Adraxz never loads other sites.
-    flags += " --disable-site-isolation-trials --disable-features=IsolateOrigins,site-per-process"
+    flags += " --disable-site-isolation-trials"
+    # Measured in a test copy with Spotify's copy protection loaded (1.1.5): together these
+    # cut about 75 MB. JavaScript favours memory over speed (the page's CPU use stayed about
+    # the same; unlike V8's "lite mode" it keeps WebAssembly). The network service runs
+    # inside the main browser process, and Edge extras Adraxz never uses (SmartScreen,
+    # Translate, form autofill, the PDF and web UI helpers) are off.
+    flags += " --js-flags=--optimize-for-size --enable-features=NetworkServiceInProcess2"
+    flags += (" --disable-features=IsolateOrigins,site-per-process,msSmartScreenProtection,Translate,"
+              "AutofillServerCommunication,msWebOOUI,msPdfOOUI")
     if "--gpu" not in sys.argv:
-        flags += " --disable-gpu --disable-gpu-compositing"
+        # software drawing needs no separate GPU process either (saves ~15 MB)
+        flags += " --disable-gpu --disable-gpu-compositing --in-process-gpu"
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", flags)
 
     global GLASS
@@ -1121,6 +1149,9 @@ def main():
     if saved.get("widget"):
         open_widget()
     _window.events.loaded += _watch_web_view
+    _window.events.minimized += lambda: _memory_saver(_window, True)
+    _window.events.restored += lambda: _memory_saver(_window, False)
+    _window.events.maximized += lambda: _memory_saver(_window, False)
     # own taskbar entry, so Windows uses Adraxz's icon instead of Python's
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Adraxz.Player")

@@ -1,14 +1,14 @@
 {
- "version": "1.1.4",
- "notes": "Lyrics in Now Playing: the cover moves to the left and the words light up line by line on the right",
+ "version": "1.1.5",
+ "notes": "Uses about 75 MB less memory, and gives back about 30 MB more while minimized",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
    "sha256": "dc45e4a3689d2420338d447e0048b43ca1426a201510e003ee7c57aed4ec0c82"
   },
   "_internal/adraxz_core.py": {
-   "size": 47942,
-   "sha256": "8120f383b901caf3160a3697e9b5e41e5ed88deeadf82866201cef0e1b30a58f"
+   "size": 49788,
+   "sha256": "7c49df08d4e15eb1e2313eee362de1a856ee1abfaf3c5d34678a21472d66ffd1"
   },
   "_internal/base_library.zip": {
    "size": 1333717,

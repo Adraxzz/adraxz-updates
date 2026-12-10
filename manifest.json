@@ -1,6 +1,6 @@
 {
- "version": "1.1.0",
- "notes": "Update button",
+ "version": "1.1.1",
+ "notes": "Test update: checks that updating from GitHub works",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
@@ -8,7 +8,7 @@
   },
   "_internal/adraxz_core.py": {
    "size": 43759,
-   "sha256": "f0983b8c071d9fac5702d511a4ad4d949bf47945eb1e4c1ef6775e428addf7f6"
+   "sha256": "34dc24b7d0f83f5c22a5999f8d78417a8165a8984c31c18f890ba6bbac69e7bd"
   },
   "_internal/base_library.zip": {
    "size": 1333717,

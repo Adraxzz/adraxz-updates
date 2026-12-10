@@ -19,7 +19,7 @@ import webbrowser
 from ctypes import wintypes
 
 
-VERSION = "1.1.0"  # raise this for every update you publish
+VERSION = "1.1.1"  # raise this for every update you publish
 # ADRAXZ_DATA / ADRAXZ_PORT only exist so tests can run a second copy beside your real one
 LOG_DIR = os.environ.get("ADRAXZ_DATA") or os.path.join(os.environ.get("LOCALAPPDATA", "."), "MonoPlayer")
 

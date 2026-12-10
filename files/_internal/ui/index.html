@@ -114,16 +114,18 @@
 <div class="modal" id="connect" hidden>
   <div class="dialog">
     <h3>Connect your Spotify account</h3>
-    <p class="lede">Adraxz talks to Spotify through its official Web API. You need a free developer app (one minute, done once).</p>
+    <p class="lede">Adraxz uses Spotify's official API through a free developer app of your own. It takes about two minutes, once.</p>
     <ol>
-      <li>Open the <a href="#" data-ext="https://developer.spotify.com/dashboard">Spotify Developer Dashboard</a> and click <b>Create app</b>.</li>
-      <li>Add this <b>Redirect URI</b> and tick <b>Web API</b>:
+      <li>Open the <a href="#" data-ext="https://developer.spotify.com/dashboard">Spotify Developer Dashboard</a>, log in with your Spotify account and click <b>Create app</b>.</li>
+      <li>Give it any name and description, for example <b>Adraxz</b>.</li>
+      <li>Under <b>Redirect URIs</b>, add this address exactly:
         <div class="copyrow"><code id="redirectUri"></code><button id="copyRedirect">Copy</button></div>
       </li>
-      <li>Save, then paste the app's <b>Client ID</b> here:</li>
+      <li>Under <b>Which API/SDKs</b>, tick <b>Web API</b> and <b>Web Playback SDK</b>. Accept the terms and click <b>Save</b>.</li>
+      <li>On the app's page, copy the <b>Client ID</b> and paste it here:</li>
     </ol>
-    <input id="clientId" type="text" placeholder="Client ID" spellcheck="false" autocomplete="off">
-    <p class="note">Controlling playback needs Spotify Premium. Music plays on a Spotify device: the desktop app (Adraxz can start it minimized), your phone or a speaker.</p>
+    <input id="clientId" type="text" placeholder="Client ID (32 letters and numbers)" spellcheck="false" autocomplete="off">
+    <p class="note">Playing music needs Spotify Premium. Your Client ID stays on this PC, and only you can log in with your own app.</p>
     <div class="actions">
       <button class="ghost" data-close>Not now</button>
       <button class="primary" id="doConnect">Connect</button>

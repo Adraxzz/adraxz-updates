@@ -19,7 +19,7 @@ import webbrowser
 from ctypes import wintypes
 
 
-VERSION = "1.1.2"  # raise this for every update you publish
+VERSION = "1.1.3"  # raise this for every update you publish
 # ADRAXZ_DATA / ADRAXZ_PORT only exist so tests can run a second copy beside your real one
 LOG_DIR = os.environ.get("ADRAXZ_DATA") or os.path.join(os.environ.get("LOCALAPPDATA", "."), "MonoPlayer")
 
@@ -116,7 +116,7 @@ import webview  # noqa: E402  (after the unblock above)
 PORT = int(os.environ.get("ADRAXZ_PORT") or 8888)  # must match the Redirect URI in your Spotify developer app
 FROZEN = getattr(sys, "frozen", False)  # running as Adraxz.exe (built with PyInstaller)
 HERE = sys._MEIPASS if FROZEN else os.path.dirname(os.path.abspath(__file__))
-APP_DIR = os.path.dirname(sys.executable) if FROZEN else HERE  # where Mono.exe sits
+APP_DIR = os.path.dirname(sys.executable) if FROZEN else HERE  # where Adraxz.exe sits
 UI_DIR = os.path.join(HERE, "ui")
 # Optional, next to Adraxz.exe: {"clientId": "..."} so a shared copy needs no Client ID typed in.
 APP_CONFIG = os.path.join(APP_DIR, "adraxz-config.json")
@@ -281,13 +281,17 @@ class Api:
         """Once, after an update: what it was, for the "updated" card. Then None."""
         if "--after-update" not in sys.argv:
             return None
+        info = {"version": VERSION, "notes": ""}  # an older Adraxz installed this one: it left no note
         try:
             with open(LAST_UPDATE_FILE, encoding="utf-8") as f:
-                info = json.load(f)
+                note = json.load(f)
             os.remove(LAST_UPDATE_FILE)
-            return info if info.get("version") == VERSION else None
+            if note.get("version") == VERSION:
+                info = note
         except (OSError, ValueError):
-            return None
+            pass
+        log(f"showed the updated card for {VERSION}")
+        return info
 
     def check_update(self):
         return _updater.check()
@@ -316,7 +320,7 @@ class Api:
         """Start the Spotify desktop app minimized so it can act as the playback device."""
         global _we_started_spotify
         if not spotify_running():
-            _we_started_spotify = True  # only then do we close it again when Mono exits
+            _we_started_spotify = True  # only then do we close it again when Adraxz exits
         exe = os.path.join(os.environ.get("APPDATA", ""), "Spotify", "Spotify.exe")
         if os.path.exists(exe):
             subprocess.Popen([exe, "--minimized"], close_fds=True)
@@ -716,7 +720,7 @@ def spotify_running():
 
 
 def close_spotify_if_ours():
-    """Close the Spotify app on exit, but only if Mono started it and the setting is on.
+    """Close the Spotify app on exit, but only if Adraxz started it and the setting is on.
     A Spotify you opened yourself is left alone."""
     if not _we_started_spotify or not load_settings().get("closeSpotify", True):
         return
@@ -997,8 +1001,8 @@ def main():
     # reserves 200-300 MB) and this UI barely animates. Pass --gpu to turn it back on.
     # The autoplay flag lets the built-in Spotify player start sound without a click first.
     flags = "--autoplay-policy=no-user-gesture-required"
-    # Run Spotify's player frame in the same process as Mono's page instead of a
-    # separate sandbox (saves ~30-40 MB). Both are trusted code; Mono never loads other sites.
+    # Run Spotify's player frame in the same process as Adraxz's page instead of a
+    # separate sandbox (saves ~30-40 MB). Both are trusted code; Adraxz never loads other sites.
     flags += " --disable-site-isolation-trials --disable-features=IsolateOrigins,site-per-process"
     if "--gpu" not in sys.argv:
         flags += " --disable-gpu --disable-gpu-compositing"

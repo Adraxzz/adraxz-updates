@@ -1,14 +1,14 @@
 {
- "version": "1.1.2",
- "notes": "Test update: this message shows updates work. Updates also download more reliably now.",
+ "version": "1.1.3",
+ "notes": "New Spotify setup guide, and the update card always shows",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
    "sha256": "dc45e4a3689d2420338d447e0048b43ca1426a201510e003ee7c57aed4ec0c82"
   },
   "_internal/adraxz_core.py": {
-   "size": 45099,
-   "sha256": "6a7d3fc0adbaafc8887812a5cd1a98de539ed8b430cbbe95621791985d38fcaa"
+   "size": 45291,
+   "sha256": "21e110bf7abfb7e759d9799344cd5eadb24005dcef007b6640dd27fc4731e1df"
   },
   "_internal/base_library.zip": {
    "size": 1333717,
@@ -147,8 +147,8 @@
    "sha256": "7dda6a939e16551c68758a4ee8133811078a4ac387109e090f3d1cfa92dff31c"
   },
   "_internal/ui/index.html": {
-   "size": 12130,
-   "sha256": "412d043b9e53fa563951d7675efca0176f444b698f7a8796b013b35a4e2c4352"
+   "size": 12378,
+   "sha256": "97c6290cbb617a513ae2b2f6fa9b0a7b93c66564ed13707078cd9bb8c554192b"
   },
   "_internal/ui/logo.png": {
    "size": 17437,
@@ -159,8 +159,8 @@
    "sha256": "ebe0388904d551ab5c748e2cdb524a3d4346dcab55cfccdb0c20ae2b67b0fc1f"
   },
   "_internal/ui/style.css": {
-   "size": 27686,
-   "sha256": "cb714d71ca4f0e0b70282adb7d79b61abe5e998953973e413305204cfb1dbbe2"
+   "size": 27736,
+   "sha256": "fad5ab4996a1c16f06f7bd88fcdf804a2fa3fb0d42db9d0b7c43eb22c1df71fa"
   },
   "_internal/ui/widget.css": {
    "size": 4694,

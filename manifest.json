@@ -1,6 +1,6 @@
 {
- "version": "1.1.5",
- "notes": "Uses about 75 MB less memory, and gives back about 30 MB more while minimized",
+ "version": "1.1.6",
+ "notes": "Media keys: play, pause and skip from your keyboard or headphones, and the song shows in Windows' media popup",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
@@ -8,7 +8,7 @@
   },
   "_internal/adraxz_core.py": {
    "size": 49788,
-   "sha256": "7c49df08d4e15eb1e2313eee362de1a856ee1abfaf3c5d34678a21472d66ffd1"
+   "sha256": "62a432eb27d996d11e892e8fa0bf35b9710d3c1cbbdcc86ce408092f7a4a4f73"
   },
   "_internal/base_library.zip": {
    "size": 1333717,
@@ -135,8 +135,8 @@
    "sha256": "37fedcffbf73c4eb9f058f47677cb33203a436ff9390e4d38a8e01c9dad28e0b"
   },
   "_internal/ui/app.js": {
-   "size": 68712,
-   "sha256": "0eac60e538e78790c1ae16fd2dd26c904788757fa42062193f0a555ed6c7eb4a"
+   "size": 72427,
+   "sha256": "878993322315c58fa0ede517c15fc01ba9677f3b41b260deebe527c43cac54d5"
   },
   "_internal/ui/art.js": {
    "size": 6010,

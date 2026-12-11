@@ -512,7 +512,6 @@ function renderPlayer() {
   document.body.classList.toggle('paused', !pb?.is_playing);
   pushWidget();
   pushDiscord();
-  pushMedia();
   if (!it) { $('#glow').classList.remove('has-art'); if (npOpen) closeNP(); return; }
   const img = (it.album ? pickImg(it.album.images, 600) : pickImg(it.images, 600)) || fallbackArt(it.id);
   if (P.art.dataset.src !== img) {
@@ -699,74 +698,6 @@ const cmd = {
   },
   mute() { const v = state.pb?.device?.volume_percent ?? 50; setVolume(v > 0 ? 0 : lastVol || 50); },
 };
-
-/* media keys and Windows' media popup -------------------------------------
-   Spotify's player plays inside its own frame, and Windows only shows that frame as
-   "Adraxz" with no song and no skip buttons. If this page plays sound too, Windows uses
-   this page's song info and buttons instead, so it quietly loops one second of silence
-   while Adraxz's own player is the one playing. The ⏯ ⏭ ⏮ keys then come here.
-   When paused, the silence pauses too, 1.5 s later: by then Spotify's frame has gone quiet,
-   and Windows keeps showing Adraxz (paused) so the play key resumes it. If the silence
-   stopped first, Windows would switch to Spotify's frame. Silence keeps no wake lock. */
-const media = { el: null, key: '', on: false, pauseT: 0 };
-function silence() {
-  const n = 8000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
-  const w = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
-  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
-  v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true);
-  v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);  // 8-bit silence
-  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
-}
-function mediaHandlers() {
-  const ms = navigator.mediaSession;
-  const set = (a, f) => { try { ms.setActionHandler(a, f); } catch { /* not supported here */ } };
-  set('play', () => { if (!state.pb?.is_playing) cmd.toggle(); });
-  set('pause', () => { if (state.pb?.is_playing) cmd.toggle(); });
-  set('stop', () => { if (state.pb?.is_playing) cmd.toggle(); });
-  set('nexttrack', () => cmd.next());
-  set('previoustrack', () => cmd.prev());
-  set('seekto', (d) => {
-    const ms2 = Math.round(d.seekTime * 1000);
-    control(`/me/player/seek?position_ms=${ms2}`, 'PUT', null, () => { state.pb.progress_ms = ms2; state.pbAt = performance.now(); });
-  });
-}
-function pushMedia() {
-  if (!('mediaSession' in navigator)) return;
-  const pb = state.pb, it = pb?.item;
-  const on = !!it && onMono();
-  if (!on) {
-    if (media.on) { media.on = false; media.key = ''; clearTimeout(media.pauseT); media.pauseT = 0; media.el?.pause(); navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; }
-    return;
-  }
-  if (!media.el) {
-    media.el = new Audio(silence());
-    media.el.loop = true;
-    mediaHandlers();
-  }
-  media.on = true;
-  const key = it.id || it.uri;
-  if (media.key !== key) {
-    media.key = key;
-    const imgs = (it.album?.images || it.images || []).filter((i) => i.url);
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: it.name || '',
-      artist: it.artists ? it.artists.map((x) => x.name).join(', ') : (it.show?.name || ''),
-      album: it.album?.name || '',
-      artwork: imgs.map((i) => ({ src: i.url, sizes: i.width ? `${i.width}x${i.height}` : '300x300', type: 'image/jpeg' })),
-    });
-  }
-  if (pb.is_playing) {
-    clearTimeout(media.pauseT); media.pauseT = 0;
-    if (media.el.paused) media.el.play().catch(() => {});
-  } else if (!media.el.paused && !media.pauseT) {
-    media.pauseT = setTimeout(() => { media.pauseT = 0; if (!state.pb?.is_playing) media.el.pause(); }, 1500);
-  }
-  navigator.mediaSession.playbackState = pb.is_playing ? 'playing' : 'paused';
-  try {
-    const dur = (it.duration_ms || 0) / 1000;
-    if (dur > 0) navigator.mediaSession.setPositionState({ duration: dur, position: Math.min(dur, curPos() / 1000), playbackRate: 1 });
-  } catch { /* position outside the song while it changes */ }
-}
 
 /* mini player --------------------------------------------------------
    A separate always-on-top window (widget.html). It has no login of its own:

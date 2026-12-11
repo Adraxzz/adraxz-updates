@@ -1,6 +1,6 @@
 {
- "version": "1.1.8",
- "notes": "Playlists, albums and songs load again by themselves when Spotify stops saying too many requests",
+ "version": "1.1.9",
+ "notes": "Takes the media keys back out (back to how 1.1.5 played music), and keeps the fixes for when Spotify is busy",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
@@ -8,7 +8,7 @@
   },
   "_internal/adraxz_core.py": {
    "size": 49960,
-   "sha256": "a126bf5b8fbe903c96e7a18ed38c0fde678bb53daa0d4b4140c0b43c6d7ab70f"
+   "sha256": "ccc15e5a80ebfc1f269ba8d1020b484de537c4a30f8c55db55f5d83684a489de"
   },
   "_internal/base_library.zip": {
    "size": 1333717,
@@ -135,8 +135,8 @@
    "sha256": "37fedcffbf73c4eb9f058f47677cb33203a436ff9390e4d38a8e01c9dad28e0b"
   },
   "_internal/ui/app.js": {
-   "size": 75672,
-   "sha256": "fa9f8ac8571e59ea9fb84574aa1e2c57cfb6e89ab3e4093a5459aadceb844425"
+   "size": 71957,
+   "sha256": "a9f00ad7b30f3ae038a40b1f53adce552e0a36fa092ecf3dab002bd54eb5bf1f"
   },
   "_internal/ui/art.js": {
    "size": 6010,

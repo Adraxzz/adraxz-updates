@@ -1,14 +1,14 @@
 {
- "version": "1.1.6",
- "notes": "Media keys: play, pause and skip from your keyboard or headphones, and the song shows in Windows' media popup",
+ "version": "1.1.7",
+ "notes": "Fixes \"Too many requests\": Adraxz now waits when Spotify asks it to and checks Spotify less often",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
    "sha256": "dc45e4a3689d2420338d447e0048b43ca1426a201510e003ee7c57aed4ec0c82"
   },
   "_internal/adraxz_core.py": {
-   "size": 49788,
-   "sha256": "62a432eb27d996d11e892e8fa0bf35b9710d3c1cbbdcc86ce408092f7a4a4f73"
+   "size": 49960,
+   "sha256": "ae6f8b0bd3dd8999b109bf7441ad7b0a6d1faae65e18987fddff00158051eec3"
   },
   "_internal/base_library.zip": {
    "size": 1333717,
@@ -135,8 +135,8 @@
    "sha256": "37fedcffbf73c4eb9f058f47677cb33203a436ff9390e4d38a8e01c9dad28e0b"
   },
   "_internal/ui/app.js": {
-   "size": 72427,
-   "sha256": "878993322315c58fa0ede517c15fc01ba9677f3b41b260deebe527c43cac54d5"
+   "size": 75182,
+   "sha256": "b65e5fc5bb51da0bec0052e9f6f43fba05fd7438ebae850a2a3d93a7118b2b4c"
   },
   "_internal/ui/art.js": {
    "size": 6010,

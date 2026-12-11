@@ -20,7 +20,7 @@ import webbrowser
 from ctypes import wintypes
 
 
-VERSION = "1.1.6"  # raise this for every update you publish
+VERSION = "1.1.7"  # raise this for every update you publish
 # ADRAXZ_DATA / ADRAXZ_PORT only exist so tests can run a second copy beside your real one
 LOG_DIR = os.environ.get("ADRAXZ_DATA") or os.path.join(os.environ.get("LOCALAPPDATA", "."), "MonoPlayer")
 
@@ -271,6 +271,10 @@ class Api:
     def discord_update(self, activity):
         """From the page: the song to show on Discord, or None."""
         _discord.show(activity)
+
+    def page_log(self, msg):
+        """A line from the page for adraxz.log (for example when Spotify says "too many requests")."""
+        log("page: " + str(msg)[:400])
 
     def discord_status(self):
         return _discord.status

@@ -157,13 +157,40 @@ async function renewLogin(t) {
   }
 }
 
+/* Spotify limits how many requests one Client ID may make in about 30 seconds, counted for
+   everyone who uses that Client ID together. When it answers 429 ("too many requests"),
+   Adraxz sends nothing for as long as Spotify asks (or 5, 10, 20... s up to 2 minutes),
+   says so once, and writes a line in adraxz.log with what it had been asking for. */
+const rate = { until: 0, strikes: 0, told: 0, logged: 0, sent: [] };
+const busyText = () => `Spotify is busy. Adraxz will try again in ${Math.max(1, Math.ceil((rate.until - Date.now()) / 1000))} s`;
+function busyError() { const e = new Error(busyText()); e.status = 429; e.busy = true; return e; }
+function noteRateLimit(r, method, path) {
+  const ra = parseInt(r.headers.get('Retry-After') || '', 10);
+  rate.strikes++;
+  const wait = (ra > 0 ? ra : Math.min(120, 5 * 2 ** (rate.strikes - 1))) * 1000;
+  rate.until = Date.now() + wait;
+  if (Date.now() - rate.logged < 60000) return;  // one line a minute is enough
+  rate.logged = Date.now();
+  const recent = rate.sent.filter((x) => x.t > Date.now() - 60000);
+  const by = {};
+  recent.forEach((x) => { by[x.p] = (by[x.p] || 0) + 1; });
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([p, n]) => `${n}x ${p}`).join(', ');
+  try { host()?.page_log(`Spotify said too many requests (${method} ${path.split('?')[0]}), waiting ${Math.round(wait / 1000)} s` +
+    `${ra > 0 ? '' : ' (no Retry-After)'}; this Adraxz sent ${recent.length} requests in the last minute: ${top}`); } catch { /* preview */ }
+}
+
 async function api(path, { method = 'GET', body, retry = true } = {}) {
+  if (Date.now() < rate.until) throw busyError();
+  rate.sent.push({ t: Date.now(), p: method + ' ' + path.split('?')[0].replace(/[0-9A-Za-z]{22}/g, ':id') });
+  if (rate.sent.length > 400) rate.sent.splice(0, 200);
   const r = await fetch(API + path, {
     method,
     headers: { Authorization: 'Bearer ' + await accessToken(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (r.status === 401 && retry) { await accessToken(true); return api(path, { method, body, retry: false }); }
+  if (r.status === 429) { noteRateLimit(r, method, path); throw busyError(); }
+  if (r.ok) rate.strikes = 0;
   const text = await r.text();
   let j = null; try { j = text ? JSON.parse(text) : null; } catch { /* not json */ }
   if (!r.ok) {
@@ -544,9 +571,19 @@ function setVolume(v) {
   volT = setTimeout(() => withDevice((dev) => api(`/me/player/volume?volume_percent=${v}` + (dev ? '&device_id=' + dev : ''), { method: 'PUT' })), 250);
 }
 
+let syncing = false, lastSyncAt = 0;
 async function syncPlayback() {
-  if (state.demo) return;
+  if (state.demo || syncing || Date.now() < rate.until) return;
+  syncing = true; lastSyncAt = Date.now();
   try { setPlayback(await api('/me/player?additional_types=episode')); } catch (e) { if (e.auth) return; }
+  finally { syncing = false; }
+}
+/* How often to ask Spotify what's playing. Adraxz's own player reports every change by itself
+   (and each one triggers a check), so then a check every 9 s is enough. */
+function syncEvery() {
+  if (!document.hidden) return onMono() ? 9000 : 3000;
+  if (settings.widget || settings.discord) return onMono() ? 9000 : 6000;  // the mini player and Discord need updates while minimized
+  return Infinity;
 }
 
 /* commands --------------------------------------------------------- */
@@ -580,6 +617,10 @@ async function withDevice(fn) {
 }
 function handleErr(e) {
   if (e.auth) return;
+  if (e.status === 429) {  // say it once, and don't ask Spotify again right away
+    if (Date.now() - rate.told > 15000) { rate.told = Date.now(); toast(busyText()); }
+    return;
+  }
   if (e.status === 403) toast(/premium/i.test(e.message + e.reason) ? 'Playback control needs Spotify Premium' : e.message);
   else toast(e.message);
   syncPlayback();
@@ -1104,7 +1145,10 @@ function bindNP() {
 
 /* ------------------------------------------------------------------ chrome & events */
 let toastT;
+let lastToast = { msg: '', at: 0 };
 function toast(msg) {
+  if (msg === lastToast.msg && Date.now() - lastToast.at < 5000) return;  // the same message again: don't flash it
+  lastToast = { msg, at: Date.now() };
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200);
 }
@@ -1222,7 +1266,7 @@ function startWebPlayer() {
       p.addListener('account_error', ({ message }) => fail('premium', message));
       p.addListener('playback_error', ({ message }) => { web.error = message; toast('Couldn’t play that song: ' + message); });
       p.addListener('autoplay_failed', () => toast('Click anywhere in Adraxz to start the sound'));
-      p.addListener('player_state_changed', () => { clearTimeout(syncT); syncT = setTimeout(syncPlayback, 400); });
+      p.addListener('player_state_changed', () => { clearTimeout(syncT); syncT = setTimeout(syncPlayback, 800); });
       web.player = p;
       p.connect().then((ok) => { if (!ok) fail('error', 'Spotify’s player could not connect'); });
       setTimeout(() => { if (web.state === 'starting' && !web.id) fail('error', 'Spotify’s player did not answer'); }, 20000);
@@ -1403,7 +1447,7 @@ async function init() {
     startWebPlayer();
     await syncPlayback();
     restoreVolume();
-    setInterval(() => { if (!document.hidden || settings.widget || settings.discord) syncPlayback(); }, 3000);  // the mini player and Discord need updates while Adraxz is minimized
+    setInterval(() => { if (Date.now() - lastSyncAt >= syncEvery() - 150) syncPlayback(); }, 1000);
   }
   go({ name: state.tab });
   setInterval(tick, 250);

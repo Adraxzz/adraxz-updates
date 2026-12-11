@@ -330,7 +330,17 @@ function rowsHTML(tracks, { ctx = null, numbered = false, compact = false, limit
 }
 
 const skelGrid = (n) => `<div class="grid">${Array.from({ length: n }, () => '<div><div class="skel cover"></div><div class="skel line"></div><div class="skel line s"></div></div>').join('')}</div>`;
-const failHTML = (e, what) => `<div class="empty">Couldn't load ${what}: ${esc(e.message)}</div>`;
+/* While Spotify says "too many requests", show that the page waits, and load it again by
+   itself as soon as Adraxz may ask Spotify again. */
+let retryT = 0;
+function retryWhenFree() {
+  if (retryT) return;
+  retryT = setTimeout(() => { retryT = 0; render(); syncPlayback(); }, Math.max(500, rate.until - Date.now() + 500));
+}
+const failHTML = (e, what) => {
+  if (e.busy) { retryWhenFree(); return '<div class="empty">Spotify is busy right now. This loads again by itself in a moment.</div>'; }
+  return `<div class="empty">Couldn't load ${what}: ${esc(e.message)}</div>`;
+};
 
 async function settle(promise, what, fn) {
   try { return fn(await promise); } catch (e) { if (e.auth) throw e; return failHTML(e, what); }

@@ -1,14 +1,14 @@
 {
- "version": "1.2.0",
- "notes": "New: DJ. A mix of your own music in short sets, with a voice that introduces each one while the music gets quieter. Find it in Playlists, and click the DJ button to switch it up.",
+ "version": "2.0.0",
+ "notes": "Adraxz 2.0: a new look, the cover becomes the room, cinematic mode (press C), Made For You mixes, and themes in Settings.",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
    "sha256": "dc45e4a3689d2420338d447e0048b43ca1426a201510e003ee7c57aed4ec0c82"
   },
   "_internal/adraxz_core.py": {
-   "size": 49960,
-   "sha256": "c6e49ad193426eb2c2438a10049bbcb9737c01d4929f0bde932a87e3a38029f3"
+   "size": 50491,
+   "sha256": "e972ddd58612ab08e6836a6c5fa361b8600b47517e50995ada4cf2ea991ba78c"
   },
   "_internal/base_library.zip": {
    "size": 1333717,
@@ -135,8 +135,8 @@
    "sha256": "37fedcffbf73c4eb9f058f47677cb33203a436ff9390e4d38a8e01c9dad28e0b"
   },
   "_internal/ui/app.js": {
-   "size": 81965,
-   "sha256": "dde8453c050c3a9819ff28d7099dcb85650906a9b7a7f3e77c652b491ea5b59b"
+   "size": 114915,
+   "sha256": "8404fcbf0b9e63d4471d01743cd96669f5a1a5a63be862d2501fa6d1b48ab286"
   },
   "_internal/ui/art.js": {
    "size": 6010,
@@ -147,8 +147,8 @@
    "sha256": "7dda6a939e16551c68758a4ee8133811078a4ac387109e090f3d1cfa92dff31c"
   },
   "_internal/ui/index.html": {
-   "size": 13729,
-   "sha256": "3b51c69a8dfbfc64536912071477854eebf241b7db7593c9c11ea8e2e8903796"
+   "size": 16514,
+   "sha256": "9eb99bde0cd9acb8819c45e32c5cd52fac1eafe8cee011b2cb9f6f3405b1e4c6"
   },
   "_internal/ui/logo.png": {
    "size": 17437,
@@ -159,8 +159,8 @@
    "sha256": "ebe0388904d551ab5c748e2cdb524a3d4346dcab55cfccdb0c20ae2b67b0fc1f"
   },
   "_internal/ui/style.css": {
-   "size": 31877,
-   "sha256": "95510cde915c2b012a21491908aa3ad67ad5ed8868c5577caf6d16bac550fcf4"
+   "size": 48582,
+   "sha256": "22ff0f451bed5914aaeb8dc163f6eeffa9d62c9cd068d6f01ad980e2b6a7a4bb"
   },
   "_internal/ui/widget.css": {
    "size": 4694,

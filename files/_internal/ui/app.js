@@ -37,7 +37,8 @@ const ICON = {
 /* ------------------------------------------------------------------ state */
 const state = {
   demo: true,
-  tab: store.get('tab') || 'playlists',
+  tab: store.get('v2') && ['home', 'library'].includes(store.get('tab')) ? store.get('tab') : 'home',  // 2.0 opens on Home once
+  lib: ['playlists', 'albums', 'songs'].includes(store.get('lib')) ? store.get('lib') : 'playlists',
   view: null,          // {name:'playlists'|'albums'|'songs'} | {name:'detail',kind,id} | {name:'search',q}
   pb: null,            // Spotify playback state (same shape in demo mode)
   pbAt: 0,             // performance.now() when pb was taken
@@ -45,8 +46,10 @@ const state = {
   me: null,
 };
 /* ------------------------------------------------------------------ settings */
-const SETTINGS_DEFAULT = { builtin: true, autoLaunch: true, closeSpotify: true, rememberVolume: true, glow: true, lyrics: true, djVoice: true, djVoiceName: '', glass: 0.42, size: 'small', onTop: false, widget: false, discord: false, discordId: '' };
+const SETTINGS_DEFAULT = { builtin: true, autoLaunch: true, closeSpotify: true, rememberVolume: true, glow: true, lyrics: true, djVoice: true, djVoiceName: '', glass: 0.42, size: 'small', onTop: false, widget: false, discord: false, discordId: '',
+  theme: 'living', accent: '#a78bfa', bg: 'art', viz: 'bars', albumLayout: 'grid', motion: 'signature', particles: true };
 const settings = { ...SETTINGS_DEFAULT, ...(store.get('settings') || {}) };
+if (!store.get('settings')?.bg && store.get('settings')?.glow === false) settings.bg = 'glass';  // from 1.x: no ambient glow
 const ZOOM = { small: 0.82, large: 1 };
 function saveSettings() {
   store.set('settings', settings);
@@ -56,7 +59,14 @@ function applyLook() {
   const root = document.documentElement;
   root.style.setProperty('--glass', `rgba(12, 12, 14, ${settings.glass.toFixed(2)})`);
   root.style.zoom = ZOOM[settings.size] || 1;
-  document.body.classList.toggle('glow-on', !!settings.glow);
+  const b = document.body;
+  for (const t of ['living', 'mono', 'custom']) b.classList.toggle('theme-' + t, settings.theme === t);
+  for (const g of ['art', 'glass', 'image']) b.classList.toggle('bg-' + g, settings.bg === g);
+  b.classList.toggle('reduce', settings.motion === 'off');
+  b.classList.toggle('viz-off', settings.viz === 'off');
+  const data = settings.bg === 'image' ? store.get('bgImage') : null;
+  $('#atmoImg').style.backgroundImage = data ? `url("${data}")` : '';
+  applyPalette();
 }
 
 const items = new Map(); // "album:id" / "playlist:id" -> normalized item
@@ -298,10 +308,12 @@ async function loadDetail(kind, id) {
 async function doSearch(q) {
   if (state.demo) {
     const m = (s) => s.toLowerCase().includes(q.toLowerCase());
-    return { tracks: DEMO.tracks.filter((t) => m(t.name) || m(t.artists) || m(t.album)), albums: DEMO.albums.filter((a) => m(a.name) || m(a.sub)), playlists: DEMO.playlists.filter((p) => m(p.name)) };
+    const artists = [...new Set(DEMO.albums.filter((a) => m(a.sub)).map((a) => a.sub))].map((n, i) => normArtist({ id: 'd' + i, uri: 'demo:artist:' + i, name: n, images: [{ url: DEMO.albums.find((a) => a.sub === n).img }] }));
+    return { artists, tracks: DEMO.tracks.filter((t) => m(t.name) || m(t.artists) || m(t.album)), albums: DEMO.albums.filter((a) => m(a.name) || m(a.sub)), playlists: DEMO.playlists.filter((p) => m(p.name)) };
   }
-  const r = await api(`/search?${new URLSearchParams({ q, type: 'track,album,playlist', limit: 10 })}`);
+  const r = await api(`/search?${new URLSearchParams({ q, type: 'track,album,playlist,artist', limit: 10 })}`);
   return {
+    artists: (r.artists?.items || []).filter(Boolean).map(normArtist),
     tracks: (r.tracks?.items || []).map((t) => normTrack(t)).filter(Boolean),
     albums: (r.albums?.items || []).filter(Boolean).map(normAlbum),
     playlists: (r.playlists?.items || []).filter(Boolean).map(normPlaylist),
@@ -361,7 +373,7 @@ const VIEWS = {
   async albums() {
     const al = ensure('albums'), tr = ensure('tracks');
     return `<h2>Albums</h2>
-      ${await settle(al, 'albums', (list) => (list.length ? `<div class="grid">${list.map((a) => cardHTML(a, { bold: true })).join('')}</div>` : '<div class="empty">Save albums in Spotify and they show up here.</div>'))}
+      ${await settle(al, 'albums', (list) => albumsHTML(list))}
       <h2 class="sec">Songs</h2>
       ${await settle(tr, 'songs', (list) => rowsHTML(list, { compact: true, limit: 8 }))}`;
   },
@@ -383,12 +395,239 @@ const VIEWS = {
   },
   async search({ q }) {
     const r = await doSearch(q);
-    if (!r.tracks.length && !r.albums.length && !r.playlists.length) return `<div class="empty">Nothing found for <b>${esc(q)}</b>.</div>`;
-    return `${r.tracks.length ? `<h2>Songs</h2>${rowsHTML(r.tracks, { limit: 6 })}` : ''}
-      ${r.albums.length ? `<h2 class="sec">Albums</h2><div class="grid">${r.albums.map((a) => cardHTML(a, { bold: true })).join('')}</div>` : ''}
+    if (!r.tracks.length && !r.albums.length && !r.playlists.length && !r.artists.length) return `<div class="empty">Nothing found for <b>${esc(q)}</b>.</div>`;
+    return `${r.artists.length ? `<h2>Artists</h2><div class="shelf">${r.artists.slice(0, 8).map(artistHTML).join('')}</div>` : ''}
+      ${r.tracks.length ? `<h2 class="${r.artists.length ? 'sec' : ''}">Songs</h2>${rowsHTML(r.tracks, { limit: 6 })}` : ''}
+      ${r.albums.length ? `<h2 class="sec">Albums</h2>${albumsHTML(r.albums)}` : ''}
       ${r.playlists.length ? `<h2 class="sec">Playlists</h2><div class="grid">${r.playlists.map((p) => cardHTML(p)).join('')}</div>` : ''}`;
   },
 };
+
+/* ------------------------------------------------------------------ 2.0 pages: home, discover, artists */
+const ARROW = '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+function normArtist(a) {
+  const it = { kind: 'artist', id: a.id, uri: a.uri, name: a.name, sub: 'Artist', img: pickImg(a.images, 300) || fallbackArt(a.id), followers: a.followers?.total, genres: a.genres || [] };
+  items.set('artist:' + a.id, it); return it;
+}
+const ago = (iso) => {
+  const d = (Date.now() - Date.parse(iso)) / 864e5;
+  if (!(d >= 0)) return '';
+  if (d < 45) return 'saved recently';
+  if (d < 365) return `saved ${Math.round(d / 30)} months ago`;
+  const y = Math.floor(d / 365);
+  return `saved ${y === 1 ? 'a year' : y + ' years'} ago`;
+};
+// more loaders, cached like the library (Spotify only sees each once per session)
+Object.assign(loaders, {
+  recent: async () => {
+    const r = await apiPage('/me/player/recently-played?limit={n}', 50);
+    const seen = new Set(), albums = [], order = [];
+    for (const i of r.items || []) {
+      const a = i.track?.album, ctx = i.context;
+      if (ctx?.type === 'playlist') order.push({ type: 'playlist', uri: ctx.uri, key: ctx.uri });
+      else if (ctx?.type === 'collection' || /:collection$/.test(ctx?.uri || '')) order.push({ type: 'liked', key: 'liked' });
+      else if (a?.id) order.push({ type: 'album', album: normAlbum(a), key: a.id });
+      if (a?.id && !seen.has(a.id)) { seen.add(a.id); albums.push(normAlbum(a)); }
+    }
+    return { albums, order, ids: new Set((r.items || []).map((i) => i.track?.id)) };
+  },
+  topArtists: async () => (await apiPage('/me/top/artists?limit={n}&time_range=medium_term', 12)).items.map(normArtist),
+  topNow: async () => new Set(((await apiPage('/me/top/tracks?limit={n}&time_range=short_term', 50)).items || []).map((t) => t.id)),
+  forgotten: async () => {  // the songs you saved longest ago
+    const total = (await api('/me/tracks?limit=1')).total || 0;
+    const r = await apiPage(`/me/tracks?limit={n}&offset=${Math.max(0, total - 50)}`, 50);
+    return (r.items || []).reverse().map((i) => { const t = normTrack(i.track); return t && { ...t, album: ago(i.added_at) }; }).filter(Boolean);
+  },
+});
+// Spotify has lowered some page sizes for developer apps: ask for a smaller page if it says no
+async function apiPage(path, big, small = 10) {
+  try { return await api(path.replace('{n}', big)); } catch (e) { if (e.status !== 400) throw e; return api(path.replace('{n}', small)); }
+}
+const ensureFor = (key, fn) => { if (!cache[key]) cache[key] = fn().catch((e) => { delete cache[key]; throw e; }); return cache[key]; };
+
+function tileHTML(it) {
+  return `<div class="tile" data-open="${it.kind}:${esc(it.id)}">
+    <img loading="lazy" src="${esc(it.img)}" alt="">
+    <div class="t-foot"><div><b>${esc(it.name)}</b><small>${esc(it.sub)}</small></div>
+      <button class="qplay2" data-playctx="${it.kind}:${esc(it.id)}" title="Play">${ICON.play}</button></div>
+  </div>`;
+}
+const artistHTML = (a) => `<div class="acard" data-open="artist:${esc(a.id)}"><img class="a-img" loading="lazy" src="${esc(a.img)}" alt=""><b>${esc(a.name)}</b><small>Artist</small></div>`;
+function albumsHTML(list, empty = 'Save albums in Spotify and they show up here.') {
+  if (!list.length) return `<div class="empty">${empty}</div>`;
+  if (settings.albumLayout === 'shelf') return `<div class="shelf big">${list.map((a) => cardHTML(a, { bold: true })).join('')}</div>`;
+  if (settings.albumLayout === 'list') return `<div class="alist">${list.map((a) => `<div class="arow" data-open="album:${esc(a.id)}"><img loading="lazy" src="${esc(a.img)}" alt=""><div><b>${esc(a.name)}</b><small>${esc(a.sub)}</small></div></div>`).join('')}</div>`;
+  return `<div class="grid">${list.map((a) => cardHTML(a, { bold: true })).join('')}</div>`;
+}
+const secHead = (title, go) => `<div class="sec-head"><h2>${title}</h2>${go ? `<button class="see" data-go="${go}">See all ${ARROW}</button>` : ''}</div>`;
+const firstName = () => (state.demo ? 'there' : ((state.me?.display_name || '').trim().split(/\s+/)[0] || 'there'));
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? 'Late night. Let\u2019s find something to listen to.' : h < 12 ? 'Good morning. Let\u2019s find something to listen to.' : h < 18 ? 'Let\u2019s find something to listen to.' : 'Good evening. Let\u2019s find something to listen to.';
+}
+function curArt() {
+  const it = state.pb?.item;
+  return it ? ((it.album ? pickImg(it.album.images, 600) : null) || fallbackArt(it.id)) : null;
+}
+function updateWelcome() {
+  const w = $('#wImg'); if (!w) return;
+  const img = curArt() || w.dataset.fallback;
+  if (img && w.dataset.src !== img) { w.dataset.src = img; w.style.backgroundImage = `url("${img}")`; }
+  const it = state.pb?.item, now = $('#wNow');
+  if (now) now.innerHTML = it ? `${EQ} <span>${esc(it.name)} · ${esc((it.artists || []).map((a) => a.name).join(', '))}</span>` : '';
+  const h = $('#wName'); if (h) h.textContent = firstName() + '.';
+}
+
+Object.assign(VIEWS, {
+  async home() {
+    const pl = ensure('playlists');
+    const rc = state.demo ? Promise.resolve(null) : ensureFor('recent', loaders.recent);
+    const fallback = (await pl.catch(() => []))[0]?.img || '';
+    const mixTiles = Object.entries(MIXES).map(([k, m]) => `<div class="mix ${k === 'dj' ? 'dj' : ''}" data-mix="${k}" title="${esc(m.title)}"><div><b>${esc(m.name)}</b><small>Made for you</small></div></div>`).join('');
+    return `<section class="welcome">
+        <div class="w-img" id="wImg" data-fallback="${esc(fallback)}"></div>
+        <small>${dayPart()},</small><h1 id="wName">${esc(firstName())}.</h1><p>Let’s find something great to listen to.</p>
+        <button class="explore" data-go="search">Explore Music ${ARROW}</button>
+      </section>
+      ${secHead('Recently Played', 'library')}
+      ${await settle(Promise.all([rc, pl.catch(() => []), likedCount()]), 'what you played', ([r, lists, n]) => recentHTML(r, lists, n))}
+      ${secHead('Made For You')}
+      <div class="mixes">${mixTiles}</div>`;
+  },
+  async discover() {
+    const it = state.pb?.item, artist = it?.artists?.[0];
+    if (state.demo) {
+      return `${secHead('More from ' + esc(artist?.name || 'Vael'))}<div class="shelf">${DEMO.albums.slice(0, 6).map((a) => cardHTML(a, { bold: true })).join('')}</div>
+        ${secHead('Your top artists')}<div class="shelf">${[...new Set(DEMO.albums.map((a) => a.sub))].map((n, i) => artistHTML(normArtist({ id: 'd' + i, uri: 'demo:artist:' + i, name: n, images: [{ url: DEMO.albums[i].img }] }))).join('')}</div>
+        ${secHead('Forgotten favourites')}${rowsHTML(DEMO.tracks.slice(8, 14).map((t, i) => ({ ...t, album: `saved ${i + 2} years ago` })))}`;
+    }
+    const more = artist?.id ? ensureFor('albumsOf:' + artist.id, async () => (await apiPage(`/artists/${artist.id}/albums?include_groups=album,single&limit={n}`, 20)).items.map(normAlbum)) : null;
+    const top = ensureFor('topArtists', loaders.topArtists);
+    const old = Promise.all([ensureFor('forgotten', loaders.forgotten), ensureFor('topNow', loaders.topNow).catch(() => new Set()), ensureFor('recent', loaders.recent).catch(() => ({ ids: new Set() }))])
+      .then(([list, now, rc]) => list.filter((t) => !now.has(t.id) && !rc.ids.has(t.id)));
+    const scopeNote = (e) => (e.status === 403 || e.status === 401 ? '<div class="empty">Sign out and in again once (Settings) so Adraxz can see your top artists.</div>' : null);
+    return `${more ? `<div class="sec-head"><h2>More from ${esc(artist.name)}</h2><button class="see" data-open="artist:${esc(artist.id)}">Open artist ${ARROW}</button></div>
+        ${await settle(more, 'albums', (list) => `<div class="shelf">${list.map((a) => cardHTML(a, { bold: true })).join('')}</div>`)}` : ''}
+      ${secHead('Your top artists')}
+      ${await top.then((l) => (l.length ? `<div class="shelf">${l.map(artistHTML).join('')}</div>` : '<div class="empty">Listen a little more and your top artists show up here.</div>'), (e) => scopeNote(e) || failHTML(e, 'top artists'))}
+      <div class="sec-head"><h2>Forgotten favourites</h2><small>Songs you saved long ago and haven't played lately</small></div>
+      ${await old.then((l) => rowsHTML(l.slice(0, 20)), (e) => failHTML(e, 'your older songs'))}`;
+  },
+  async artist({ id }) {
+    let a, albums, songs;
+    if (state.demo) {
+      a = items.get('artist:' + id) || { kind: 'artist', id, name: 'Vael', img: DEMO.albums[0].img, uri: 'demo:artist:' + id, genres: [] };
+      albums = DEMO.albums.filter((x) => x.sub === a.name); if (!albums.length) albums = DEMO.albums.slice(0, 4);
+      songs = DEMO.tracks.filter((t) => t.artists === a.name).slice(0, 10);
+    } else {
+      const [ar, al] = await Promise.all([api(`/artists/${id}`), apiPage(`/artists/${id}/albums?include_groups=album,single&limit={n}`, 40)]);
+      a = normArtist(ar);
+      albums = al.items.map((x) => ({ ...normAlbum(x), group: x.album_group || x.album_type, year: (x.release_date || '').slice(0, 4) }));
+      // popular songs: search for the artist's name and keep their own songs
+      const q = await api(`/search?${new URLSearchParams({ q: `artist:"${ar.name}"`, type: 'track', limit: 10 })}`).catch(() => null);
+      songs = (q?.tracks?.items || []).filter((t) => (t.artists || []).some((x) => x.id === id)).map((t) => normTrack(t)).filter(Boolean);
+    }
+    const k = `artist:${id}`;
+    const full = albums.filter((x) => x.group !== 'single'), singles = albums.filter((x) => x.group === 'single');
+    const facts = [a.followers ? `${a.followers.toLocaleString()} followers` : '', (a.genres || []).slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+    return `<button class="back" data-action="back">${ICON.back} Back</button>
+      <div class="hero artist">
+        <div class="cover"><img src="${esc(a.img)}" alt=""></div>
+        <div><div class="kind">Artist</div><h1>${esc(a.name)}</h1><div class="hsub">${esc(facts)}</div>
+          <div class="acts"><button class="pill white" data-playctx="${k}">${ICON.play} Play</button>
+          <button class="pill line" data-playctx="${k}" data-shuffle="1">${ICON.shuffle} Shuffle</button></div></div>
+      </div>
+      ${songs.length ? `<h2>Popular</h2>${rowsHTML(songs)}` : ''}
+      ${full.length ? `<h2 class="sec">Albums</h2>${albumsHTML(full)}` : ''}
+      ${singles.length ? `<h2 class="sec">Singles and EPs</h2><div class="shelf">${singles.map((x) => cardHTML(x)).join('')}</div>` : ''}`;
+  },
+});
+
+/* Recently Played (albums and playlists you played, Liked Songs too) and Made For You:
+   Adraxz's own mixes, since Spotify keeps its made-for-you playlists from other apps */
+const dayPart = () => { const h = new Date().getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
+const HEART = '<svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.2-9.4C1.6 7.6 3.9 4.5 7.3 4.5c2 0 3.6 1.1 4.7 2.7 1.1-1.6 2.7-2.7 4.7-2.7 3.4 0 5.7 3.1 4.5 6.6-1.7 4.8-9.2 9.4-9.2 9.4z"/></svg>';
+function likedCount() {
+  if (state.demo) return Promise.resolve(DEMO.tracks.length);
+  return ensureFor('likedTotal', async () => (await api('/me/tracks?limit=1')).total || 0).catch(() => null);
+}
+const likedCard = (n) => `<div class="card bold" data-liked="1"><div class="cover liked-cover">${HEART}</div><div class="c-title">Liked Songs</div><div class="c-sub">Playlist${n != null ? ` • ${n.toLocaleString()} songs` : ''}</div></div>`;
+function recentHTML(r, lists, n) {
+  const kind = (it) => ({ ...it, sub: it.kind === 'album' ? `Album • ${it.sub}` : `Playlist • ${it.sub}` });
+  const cards = [];
+  if (!r) cards.push(likedCard(n), ...DEMO.albums.slice(0, 3).map((a) => cardHTML(kind(a), { bold: true })), ...DEMO.playlists.slice(0, 2).map((p) => cardHTML(kind(p), { bold: true })));
+  else {
+    const seen = new Set();
+    for (const e of r.order) {
+      if (seen.has(e.key)) continue;
+      if (e.type === 'liked') { seen.add(e.key); cards.push(likedCard(n)); continue; }
+      const it = e.type === 'playlist' ? lists.find((p) => p.uri === e.uri) : e.album;
+      if (!it) continue;
+      seen.add(e.key); cards.push(cardHTML(kind(it), { bold: true }));
+    }
+  }
+  return cards.length ? `<div class="shelf rp">${cards.slice(0, 12).join('')}</div>` : '<div class="empty">Play something and it shows up here.</div>';
+}
+
+const bigTrack = (t) => { const n = normTrack(t); return n && { ...n, big: pickImg(t.album?.images, 300) || n.img }; };
+const demoMix = (from, n) => DEMO.tracks.slice(from, from + n).map((t) => ({ ...t, big: t.img }));
+const MIXES = {
+  dj: { name: 'DJ', title: 'Your music, introduced by a DJ voice' },
+  repeat: { name: 'On Repeat', title: 'What you’ve played most lately',
+    load: () => (state.demo ? Promise.resolve(demoMix(0, 12)) : ensureFor('mixRepeat', async () => (await apiPage('/me/top/tracks?limit={n}&time_range=short_term', 50)).items.map(bigTrack).filter(Boolean))) },
+  capsule: { name: 'Time Capsule', title: 'Your all-time favourites',
+    load: () => (state.demo ? Promise.resolve(demoMix(6, 12)) : ensureFor('mixCapsule', async () => (await apiPage('/me/top/tracks?limit={n}&time_range=long_term', 50)).items.map(bigTrack).filter(Boolean))) },
+  forgotten: { name: 'Forgotten Favourites', title: 'Songs you saved long ago',
+    load: () => (state.demo ? Promise.resolve(demoMix(10, 10)) : ensureFor('forgotten', loaders.forgotten)) },
+  artist: { name: 'Your Top Artist', title: 'A mix of the artist you play most',
+    load: () => (state.demo ? Promise.resolve([{ ...DEMO.albums[0], kind: 'artist', name: DEMO.albums[0].sub, big: DEMO.albums[0].img, artist: true }])
+      : ensureFor('topArtists', loaders.topArtists).then((l) => l.slice(0, 1).map((a) => ({ ...a, big: a.img, artist: true })))) },
+};
+// fill in the tiles' pictures (and the top artist's name) once their songs are known
+function fillMixes() {
+  document.querySelectorAll('[data-mix]').forEach((el) => {
+    const m = MIXES[el.dataset.mix];
+    if (!m.load) return;
+    m.load().then((l) => {
+      const first = l.find((t) => t.big);
+      if (first) el.style.backgroundImage = `url("${first.big}")`;
+      if (el.dataset.mix === 'artist' && l[0]) el.querySelector('b').textContent = `${l[0].name} Mix`;
+    }, () => {});
+  });
+}
+async function playMix(key) {
+  if (key === 'dj') return djStart();
+  const m = MIXES[key];
+  let list;
+  try { list = await m.load(); } catch (e) { return handleErr(e); }
+  if (!list.length) return toast('Listen a little more and this mix fills up');
+  if (list[0].artist) { items.set('artist:' + list[0].id, list[0]); return playCtx('artist:' + list[0].id); }
+  toast(`Playing ${m.name}`);
+  if (state.demo) { demo.queue = list; demo.idx = 0; return startDemo(list[0]); }
+  optimisticTrack(list[0])(); renderPlayer();
+  control('/me/player/play', 'PUT', { uris: list.slice(0, 100).map((t) => t.uri) });
+}
+
+/* the sidebar's playlist list */
+async function renderSidePl() {
+  const box = $('#sidePl');
+  let list;
+  try { list = await ensure('playlists'); } catch { return; }
+  const open = state.view?.name === 'detail' ? `${state.view.kind}:${state.view.id}` : state.view?.name === 'library' && state.lib === 'songs' ? 'liked' : '';
+  const html = `<button data-liked="1" class="${open === 'liked' ? 'on' : ''}" title="Liked Songs"><span class="liked-ic">${HEART}</span><span>Liked Songs</span></button>` +
+    list.map((p) => `<button data-open="playlist:${esc(p.id)}" class="${open === 'playlist:' + p.id ? 'on' : ''}" title="${esc(p.name)}"><img loading="lazy" src="${esc(p.img)}" alt=""><span>${esc(p.name)}</span></button>`).join('');
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
+}
+
+Object.assign(VIEWS, {
+  async library() {
+    const sub = state.lib;
+    const inner = (await VIEWS[sub]()).replace(/^\s*<h2>[^<]*<\/h2>/, '');
+    return `<h2>Your Library</h2><div class="chips">${['playlists', 'albums', 'songs'].map((k) => `<button data-lib="${k}" class="${k === sub ? 'on' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>${inner}`;
+  },
+});
+const searchFor = VIEWS.search;
+VIEWS.search = async (v) => (v.q ? searchFor(v) : `<h2>Explore</h2>${await VIEWS.discover()}`.replace('<h2>Explore</h2><div class="sec-head">', '<h2>Explore</h2><div class="sec-head" style="margin-top:4px">'));
 
 let renderToken = 0;
 async function render() {
@@ -401,14 +640,20 @@ async function render() {
     if (tok !== renderToken) return;
     el.innerHTML = `<div class="view">${html}</div>`;
     markPlaying();
+    if (state.view.name === 'home') { updateWelcome(); fillMixes(); }
+    if (state.view.name === 'detail' || state.view.name === 'artist') flipHero();
   } catch (e) {
     if (tok !== renderToken) return;
     el.innerHTML = failHTML(e, 'this page');
   } finally { clearTimeout(skel); }
+  renderSidePl();
 }
 
 function go(view, { keepScroll } = {}) {
-  if (['playlists', 'albums', 'songs'].includes(view.name)) { state.tab = view.name; store.set('tab', view.name); }
+  if (['playlists', 'albums', 'songs'].includes(view.name)) view = { name: 'library', sub: view.name };  // the library's three parts
+  if (view.name === 'discover') view = { name: 'search' };
+  if (view.name === 'library') { state.lib = view.sub || state.lib || 'playlists'; store.set('lib', state.lib); }
+  if (['home', 'search', 'library'].includes(view.name)) { state.tab = view.name; store.set('tab', view.name === 'search' ? 'home' : view.name); store.set('v2', 1); }
   state.view = view;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab && view.name === state.tab));
   if (!keepScroll) $('#content').scrollTop = 0;
@@ -515,19 +760,24 @@ function renderPlayer() {
   pushWidget();
   pushDiscord();
   pushDJ();
-  if (!it) { $('#glow').classList.remove('has-art'); if (npOpen) closeNP(); return; }
+  if (!it) { $('#glow').classList.remove('on'); $('#glow2').classList.remove('on'); if (npOpen) closeNP(); return; }
   const img = (it.album ? pickImg(it.album.images, 600) : pickImg(it.images, 600)) || fallbackArt(it.id);
+  seedWave(it);
   if (P.art.dataset.src !== img) {
+    const first = !P.art.dataset.src;
     P.art.dataset.src = img;
+    setAtmo(img);
+    artColors(img).then((c) => { if (P.art.dataset.src === img) { palette.art = c; applyPalette(); } });
+    if (!first) signature(img);
+    updateWelcome();
     P.art.classList.add('swap');
     const pre = new Image();
     pre.onload = pre.onerror = () => { if (P.art.dataset.src === img) { P.art.src = img; P.art.classList.remove('swap'); } };
     pre.src = img;
   }
-  const glow = $('#glow');
-  if (glow.dataset.src !== img) { setBlurBg(glow, img, 'saturate(140%)'); glow.classList.add('has-art'); }
   P.title.textContent = it.name;
   P.artist.textContent = it.artists ? it.artists.map((a) => a.name).join(', ') : (it.show?.name || '');
+  if (state.view?.name === 'home') updateWelcome();
   P.shuffle.classList.toggle('on', !!pb.shuffle_state);
   P.repeat.classList.toggle('on', pb.repeat_state && pb.repeat_state !== 'off');
   P.repeat.classList.toggle('track', pb.repeat_state === 'track');
@@ -1032,12 +1282,235 @@ function demoAdvance(dir) {
   startDemo(demo.queue[demo.idx]);
 }
 
+/* ------------------------------------------------------------------ living artwork (2.0) */
+/* The playing cover becomes the room: its colours (--a1..3) tint the whole window, a
+   blurred copy fills the background, light drifts and dust floats in it. When the album
+   changes, the new cover grows out of the player and becomes the background. */
+const zk = () => { const r = document.body.getBoundingClientRect(); return r.width ? document.body.offsetWidth / r.width : 1; };
+const palette = { art: null };
+const colorCache = new Map();
+function artColors(url) {
+  if (!colorCache.has(url)) {
+    if (colorCache.size > 60) colorCache.delete(colorCache.keys().next().value);
+    colorCache.set(url, new Promise((res) => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onload = () => {
+        try {
+          const c = document.createElement('canvas'); c.width = c.height = 28;
+          const x = c.getContext('2d', { willReadFrequently: true });
+          x.drawImage(im, 0, 0, 28, 28);
+          const d = x.getImageData(0, 0, 28, 28).data;
+          const B = new Map();
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i], g = d[i + 1], b = d[i + 2];
+            const k = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5);
+            const e = B.get(k) || { r: 0, g: 0, b: 0, n: 0 };
+            e.r += r; e.g += g; e.b += b; e.n++; B.set(k, e);
+          }
+          const cols = [...B.values()].map((e) => {
+            const r = e.r / e.n, g = e.g / e.n, b = e.b / e.n, mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+            const sat = mx ? (mx - mn) / mx : 0, lum = (mx + mn) / 2;
+            return { c: [r, g, b], n: e.n, sat, lum, score: e.n * (0.25 + sat * 2.5) * (lum < 30 ? 0.15 : lum > 235 ? 0.4 : 1) };
+          }).sort((a, b) => b.score - a.score);
+          const hue = ([r, g, b]) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn || 1;
+            const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };
+          const far = (a, b) => {  // a different colour, not just a darker shade of the same one
+            const dh = Math.abs(hue(a) - hue(b)), dist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+            return dist > 130 || (dist > 60 && Math.min(dh, 360 - dh) > 40);
+          };
+          const pick = [cols[0]];
+          for (const c of cols) { if (pick.length >= 3) break; if (pick.every((p) => far(p.c, c.c))) pick.push(c); }
+          while (pick.length < 3) pick.push({ c: pick[pick.length - 1].c.map((v) => v * 0.5) });
+          res(pick.map((p, i) => liftColor(p.c, i)));
+        } catch { res(null); }  // image without CORS: canvas can't read it
+      };
+      im.onerror = () => res(null);
+      im.src = url;
+    }));
+  }
+  return colorCache.get(url);
+}
+function liftColor([r, g, b], i) {  // keep the colours glowing, not muddy: lighter for the main one
+  const mx = Math.max(r, g, b) || 1;
+  const want = [215, 160, 110][i];
+  const k = Math.min(3, want / mx);
+  const sat = (v) => Math.round(Math.min(255, v * k));
+  return `rgb(${sat(r)}, ${sat(g)}, ${sat(b)})`;
+}
+function applyPalette() {
+  let c;
+  if (settings.theme === 'mono') c = ['#d9d9df', '#6c6c74', '#2d2d34'];
+  else if (settings.theme === 'custom') { const h = settings.accent || '#a78bfa'; c = [h, `color-mix(in srgb, ${h} 60%, #000)`, `color-mix(in srgb, ${h} 30%, #000)`]; }
+  else c = palette.art || ['#9a9aa2', '#55555c', '#2a2a30'];
+  const root = document.documentElement.style;
+  root.setProperty('--a1', c[0]); root.setProperty('--a2', c[1]); root.setProperty('--a3', c[2]);
+}
+
+let atmoFront = 0;
+async function setAtmo(img) {
+  const L = [$('#glow'), $('#glow2')];
+  const back = L[1 - atmoFront];
+  await setBlurBg(back, img, 'saturate(140%)');
+  if (back.dataset.src !== img) return;
+  back.classList.add('on'); L[atmoFront].classList.remove('on');
+  atmoFront = 1 - atmoFront;
+}
+
+function signature(img) {
+  if (settings.motion === 'off' || document.hidden) return;
+  const ease = 'cubic-bezier(.2,.7,.1,1)';
+  const target = npOpen ? NP.art : P.art;
+  target.animate([{ transform: 'scale(.88)', opacity: 0, filter: 'blur(14px)' }, { transform: 'scale(1)', opacity: 1, filter: 'blur(0)' }], { duration: 900, easing: ease, delay: 120, fill: 'backwards' });
+  if (settings.motion !== 'signature') return;
+  const r = target.getBoundingClientRect(); if (!r.width) return;
+  const k = zk(), x = r.left * k, y = r.top * k, w = r.width * k, h = r.height * k;
+  const W = document.body.offsetWidth, H = document.body.offsetHeight;
+  const s = Math.max(W / w, H / h) * 1.15;
+  const el = document.createElement('img');
+  el.className = 'sig'; el.src = img;
+  Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  document.body.appendChild(el);
+  el.animate([
+    { transform: 'translate(0, 0) scale(1)', opacity: 0.95, filter: 'blur(0px)', borderRadius: '16px' },
+    { transform: `translate(${(W - w * s) / 2 - x}px, ${(H - h * s) / 2 - y}px) scale(${s})`, opacity: 0, filter: 'blur(36px)', borderRadius: '0px' },
+  ], { duration: 1400, easing: ease, fill: 'forwards' }).onfinish = () => el.remove();
+  setTimeout(() => el.remove(), 1600);  // also when the window was in the background meanwhile
+}
+
+/* the hero of an album, playlist or artist page grows out of the card you clicked */
+let flipFrom = null;
+function flipHero() {
+  const f = flipFrom; flipFrom = null;
+  const hero = $('#content .hero'); if (!hero) return;
+  const img = hero.querySelector('.cover img');
+  artColors(img.src).then((c) => { if (c) { hero.style.setProperty('--h1', c[0]); hero.style.setProperty('--h2', c[2]); } });
+  if (!f || settings.motion === 'off' || Date.now() - f.at > 4000) return;
+  const to = img.getBoundingClientRect(); if (!to.width) return;
+  const k = zk();
+  img.animate([
+    { transform: `translate(${(f.r.left - to.left) * k}px, ${(f.r.top - to.top) * k}px) scale(${f.r.width / to.width})`, transformOrigin: '0 0', borderRadius: '8px' },
+    { transform: 'none', transformOrigin: '0 0' },
+  ], { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+
+/* ------------------------------------------------------------------ visualizer, light and dust */
+/* Spotify doesn't give apps the audio itself, so all of this is drawn, not measured: the
+   shape is unique per song, it moves while playing and settles when paused. */
+const viz = { last: 0, beat: 0, phase: 0, bpm: 100, color: '154,154,162', colorAt: 0 };
+function seedWave(it) {
+  if (wave.id === it.id) return;
+  wave.id = it.id;
+  let h = 2166136261;
+  for (const c of String(it.id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296);
+  wave.seed = Array.from({ length: 9 }, rnd);
+  viz.bpm = 78 + wave.seed[0] * 56;
+}
+let framesOn = false;
+function startFrames() { if (!framesOn) { framesOn = true; viz.last = performance.now(); requestAnimationFrame(frame); } }
+function frame(now) {
+  // only cinematic mode moves; the main window stays still (each frame makes Windows redraw
+  // the see-through window, which is what costs CPU)
+  if (!npOpen) { framesOn = false; drawDust(0, false); return; }
+  requestAnimationFrame(frame);
+  const playing = !!state.pb?.is_playing;
+  // 20 fps while you watch, 4 fps while another window is in front (a game, say), 1 when paused
+  if (now - viz.last < (!playing && wave.amp < 0.17 ? 1000 : document.hasFocus() ? 50 : 250)) return;
+  const dt = Math.min(0.1, (now - viz.last) / 1000);
+  viz.last = now;
+  wave.amp += ((playing ? 1 : 0.16) - wave.amp) * Math.min(1, dt * 2.5);
+  wave.t += dt * (0.25 + 0.75 * wave.amp);
+  if (playing) viz.phase += dt * viz.bpm / 60;
+  const b = Math.pow(Math.max(0, Math.cos(viz.phase * Math.PI * 2)), 10) * wave.amp;
+  viz.beat += (b - viz.beat) * 0.55;
+  if (now - viz.colorAt > 800) {
+    viz.colorAt = now;
+    const m = getComputedStyle(document.documentElement).getPropertyValue('--a1').match(/[\d.]+/g);
+    if (m) viz.color = m.slice(0, 3).map((v) => Math.round(+v)).join(',');
+  }
+  if (state.pb?.item) {
+    if (npOpen) {
+      drawViz(NP.canvas, settings.viz === 'off' ? 'wave' : settings.viz, 1);
+      tickLyrics();
+      NP.pos.textContent = fmt(curPos());
+      const bt = viz.beat.toFixed(3);
+      NP.el.style.setProperty('--beat', bt); $('#atmo').style.setProperty('--beat', bt);
+    }
+  }
+  drawDust(dt, playing);
+}
+
+function vizVal(u) {  // 0..1: how loud the drawn song is at u (0 = start, 1 = end)
+  return Math.min(1, (Math.abs(waveY(u, 0, 2) - 1) / 0.47) * 0.65 + (Math.abs(waveY(u, 1, 2) - 1) / 0.47) * 0.35);
+}
+function drawViz(c, style, strength) {
+  if (!c || style === 'off') { if (c && c.width) { c.width = 0; } return; }
+  const W = c.clientWidth, H = c.clientHeight;
+  if (!W || !H) return;
+  const k = (window.devicePixelRatio || 1) * (ZOOM[settings.size] || 1);
+  if (c.width !== Math.round(W * k) || c.height !== Math.round(H * k)) { c.width = Math.round(W * k); c.height = Math.round(H * k); }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const dur = state.pb?.item?.duration_ms || 1;
+  const prog = Math.min(1, Math.max(0, curPos() / dur));
+  if (style === 'wave') return drawWaveOn(ctx, W, H, prog);
+  const gap = style === 'mini' ? 5 : 6, bw = style === 'mini' ? 2 : 2.4;
+  const n = Math.floor(W / gap);
+  const tint = settings.theme === 'mono' ? '255,255,255' : viz.color;
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n, x = i * gap + (gap - bw) / 2;
+    const v = vizVal(u) * strength;
+    const done = u <= prog;
+    ctx.fillStyle = done ? `rgba(255,255,255,${style === 'mini' ? 0.85 : 0.95})` : `rgba(${tint},${style === 'mini' ? 0.28 : 0.34})`;
+    if (style === 'bars') {
+      const h = Math.max(2, v * H * 0.92);
+      if (h <= 2.5) { ctx.beginPath(); ctx.arc(x + bw / 2, H - 2, 1.1, 0, Math.PI * 2); ctx.fill(); }
+      else ctx.fillRect(x, H - h, bw, h);
+    } else {  // mirror and mini: grow up and down from the middle
+      const h = Math.max(2, v * H * 0.95);
+      ctx.fillRect(x, (H - h) / 2, bw, h);
+    }
+  }
+  if (style !== 'mini') {  // playhead
+    const hx = prog * W;
+    ctx.fillStyle = '#fff'; ctx.shadowColor = `rgba(${tint},1)`; ctx.shadowBlur = 12;
+    ctx.fillRect(hx - 1, style === 'bars' ? 0 : H * 0.08, 2, style === 'bars' ? H : H * 0.84);
+    ctx.shadowBlur = 0;
+  }
+}
+
+const dust = { pts: [], on: false };
+function drawDust(dt, playing) {
+  const c = $('#dust');
+  const want = npOpen && settings.particles && settings.motion !== 'off' && !!state.pb?.item;  // only in cinematic mode
+  if (!want) { if (dust.on) { c.width = 0; dust.on = false; } return; }
+  dust.on = true;
+  const W = c.clientWidth, H = c.clientHeight;
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const count = 46;
+  while (dust.pts.length < count) dust.pts.push({ x: Math.random() * W, y: Math.random() * H, r: 0.5 + Math.random() * 1.7, vy: 6 + Math.random() * 16, vx: (Math.random() - 0.5) * 6, tw: Math.random() * 6.3, c: Math.random() < 0.6 });
+  if (dust.pts.length > count) dust.pts.length = count;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  const speed = (playing ? 1 : 0.3) * (1 + (npOpen ? viz.beat * 1.5 : 0));
+  for (const p of dust.pts) {
+    p.y -= p.vy * dt * speed; p.x += p.vx * dt * speed; p.tw += dt * 1.3;
+    if (p.y < -6) { p.y = H + 6; p.x = Math.random() * W; }
+    if (p.x < -6) p.x = W + 6; else if (p.x > W + 6) p.x = -6;
+    const a = (0.12 + 0.38 * (0.5 + 0.5 * Math.sin(p.tw))) * (npOpen ? 1.25 : 0.8);
+    ctx.fillStyle = p.c ? `rgba(${viz.color},${a})` : `rgba(255,255,255,${a * 0.8})`;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (npOpen ? 1.2 : 1), 0, Math.PI * 2); ctx.fill();
+  }
+}
+
 /* ------------------------------------------------------------------ Now Playing view */
 /* Opened by clicking the cover. Spotify doesn't give apps the audio itself, so the
    wave is drawn, not measured: its shape is unique per song, it moves while
    playing, settles when paused, and doubles as the progress bar (click to jump). */
-const NP = { el: $('#np'), bg: $('#npBg'), art: $('#npArt'), title: $('#npTitle'), artist: $('#npArtist'), canvas: $('#npWave'), pos: $('#npPos'), dur: $('#npDur') };
-let npOpen = false, npRAF = 0, npLast = 0, npIdleT = 0;
+const NP = { el: $('#np'), art: $('#npArt'), title: $('#npTitle'), artist: $('#npArtist'), canvas: $('#npWave'), pos: $('#npPos'), dur: $('#npDur') };
+let npOpen = false, npIdleT = 0;
 const wave = { t: 0, amp: 0, seed: [] };
 
 function openNP() {
@@ -1046,17 +1519,24 @@ function openNP() {
   closeSettings(); $('#devices').hidden = true;
   NP.el.classList.remove('closing');
   NP.el.hidden = false;
+  const from = P.art.getBoundingClientRect();
   document.body.classList.add('np-open');
-  NP.art.dataset.src = ''; NP.bg.dataset.src = '';
+  NP.art.dataset.src = '';
   renderPlayer();
   npWake();
-  npLast = performance.now();
-  npRAF = requestAnimationFrame(npLoop);
+  startFrames();
+  // the cover travels from the player to the middle of the window
+  requestAnimationFrame(() => {
+    const to = NP.art.getBoundingClientRect(), k = zk();
+    if (!from.width || !to.width || settings.motion === 'off') return;
+    NP.art.animate([{ transform: `translate(${(from.left - to.left) * k}px, ${(from.top - to.top) * k}px) scale(${from.width / to.width})`, transformOrigin: '0 0' },
+      { transform: 'none', transformOrigin: '0 0' }], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
 }
+const toggleNP = () => (npOpen ? closeNP() : openNP());
 function closeNP() {
   if (!npOpen) return;
   npOpen = false;
-  cancelAnimationFrame(npRAF);
   clearTimeout(npIdleT);
   NP.el.classList.add('closing');
   document.body.classList.remove('np-open');
@@ -1066,19 +1546,11 @@ function closeNP() {
 function syncNP(img) {
   const it = state.pb.item;
   if (NP.art.dataset.src !== img) { NP.art.dataset.src = img; NP.art.src = img; }
-  if (NP.bg.dataset.src !== img) setBlurBg(NP.bg, img, 'saturate(160%) brightness(.85)');
   NP.title.textContent = P.title.textContent;
   NP.artist.textContent = P.artist.textContent;
   NP.dur.textContent = fmt(it.duration_ms);
   NP.el.classList.toggle('with-lyrics', settings.lyrics !== false);
   if (settings.lyrics !== false) loadLyrics(it);
-  if (wave.id !== it.id) {  // a new shape for every song
-    wave.id = it.id;
-    let h = 2166136261;
-    for (const c of String(it.id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-    const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296);
-    wave.seed = Array.from({ length: 9 }, rnd);
-  }
 }
 
 /* lyrics (from LRCLIB, through app.py): the line being sung lights up and stays in view */
@@ -1088,6 +1560,8 @@ function lyrMsg(text) {
   LYR.data = null;
   LYR.el.className = 'lyr msg';
   LYR.el.textContent = text;
+  // no words to show: the cover takes the middle, with this note under it
+  NP.el.classList.toggle('words-none', !!text && text !== 'Looking for lyrics…');
 }
 
 async function loadLyrics(it) {
@@ -1109,6 +1583,7 @@ async function loadLyrics(it) {
   if (!r) return lyrMsg('No lyrics found for this song');
   if (r.instrumental) return lyrMsg('♪  Instrumental  ♪');
   LYR.data = r;
+  NP.el.classList.remove('words-none');
   LYR.el.className = r.synced ? 'lyr' : 'lyr plain';
   LYR.el.textContent = '';
   if (!r.synced) {
@@ -1159,20 +1634,6 @@ function npWake() {
   npIdleT = setTimeout(() => { if (npOpen && state.pb?.is_playing) NP.el.classList.add('idle'); }, 3000);
 }
 
-function npLoop(now) {
-  if (!npOpen) return;
-  npRAF = requestAnimationFrame(npLoop);
-  if (now - npLast < 33) return;             // ~30 fps keeps CPU low
-  const dt = Math.min(0.1, (now - npLast) / 1000);
-  npLast = now;
-  const playing = !!state.pb?.is_playing;
-  wave.amp += ((playing ? 1 : 0.16) - wave.amp) * Math.min(1, dt * 2.5);
-  wave.t += dt * (0.25 + 0.75 * wave.amp);
-  drawWave();
-  tickLyrics();
-  if (state.pb?.item) NP.pos.textContent = fmt(curPos());
-}
-
 function waveY(u, layer, H) {
   const [a, b, c, d, e, f, g, k, m] = wave.seed;
   const t = wave.t;
@@ -1186,17 +1647,7 @@ function waveY(u, layer, H) {
   return H / 2 + H * 0.47 * wave.amp * env * pulse * L[0] * osc;
 }
 
-function drawWave() {
-  const c = NP.canvas;
-  const W = c.clientWidth, H = c.clientHeight;
-  if (!W || !H) return;
-  const k = (window.devicePixelRatio || 1) * (ZOOM[settings.size] || 1);
-  if (c.width !== Math.round(W * k) || c.height !== Math.round(H * k)) { c.width = Math.round(W * k); c.height = Math.round(H * k); }
-  const ctx = c.getContext('2d');
-  ctx.setTransform(k, 0, 0, k, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  const dur = state.pb?.item?.duration_ms || 1;
-  const prog = Math.min(1, Math.max(0, curPos() / dur));
+function drawWaveOn(ctx, W, H, prog) {
   const step = 5;
   [2, 1, 0].forEach((layer) => {
     const alpha = [1, 0.5, 0.3][layer];
@@ -1235,14 +1686,8 @@ function bindNP() {
   $('#npPrev').onclick = cmd.prev;
   $('#npNext').onclick = cmd.next;
   NP.el.addEventListener('mousemove', npWake);
-  NP.el.querySelectorAll('[data-w]').forEach((b) => {
-    b.onclick = () => {
-      const w = b.dataset.w;
-      if (w === 'min') host()?.minimize();
-      if (w === 'max') host()?.toggle_maximize();
-      if (w === 'close') (host() ? host().close() : window.close());
-    };
-  });
+  $('#cineBtn').onclick = toggleNP;
+  P.artist.onclick = () => { const a = state.pb?.item?.artists?.[0]; if (a?.id && !state.demo) { $('#q').value = ''; go({ name: 'artist', id: a.id }); } else if (state.demo) go({ name: 'artist', id: 'd0' }); };
   // scrolling the lyrics yourself pauses following the song for a few seconds
   ['wheel', 'pointerdown'].forEach((ev) => LYR.box.addEventListener(ev, () => { LYR.handsOffUntil = performance.now() + 4000; }, { passive: true }));
   NP.canvas.addEventListener('pointerdown', (e) => {
@@ -1272,7 +1717,19 @@ function openConnect() {
 function openExternal(url) { if (host()) host().open_url(url); else window.open(url, '_blank'); }
 
 function bind() {
-  $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { $('#q').value = ''; go({ name: b.dataset.tab }); } });
+  $('#tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('#q').value = ''; go({ name: b.dataset.tab });
+    if (b.dataset.tab === 'search') $('#q').focus();
+  });
+  $('#sideNew').onclick = createPlaylist;
+  $('#sidePl').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('#q').value = '';
+    if (b.dataset.liked) return go({ name: 'library', sub: 'songs' });
+    const [kind, ...rest] = b.dataset.open.split(':');
+    go({ name: 'detail', kind, id: rest.join(':') });
+  });
 
   let qT;
   $('#q').addEventListener('input', (e) => {
@@ -1290,9 +1747,22 @@ function bind() {
     const act = t.closest('[data-action]');
     if (act?.dataset.action === 'create') return createPlaylist();
     if (act?.dataset.action === 'dj') return djStart();
+    if (act?.dataset.action === 'heroplay') { if (state.pb?.item) return cmd.toggle(); const c = t.closest('#content').querySelector('[data-playctx]'); if (c) return playCtx(c.dataset.playctx); return; }
+    const see = t.closest('[data-go]');
+    if (see) { go({ name: see.dataset.go }); if (see.dataset.go === 'search') $('#q').focus(); return; }
+    const mix = t.closest('[data-mix]');
+    if (mix) return playMix(mix.dataset.mix);
+    if (t.closest('[data-liked]')) return go({ name: 'library', sub: 'songs' });
+    const lib = t.closest('[data-lib]');
+    if (lib) return go({ name: 'library', sub: lib.dataset.lib });
     if (act?.dataset.action === 'back') { const q = $('#q').value.trim(); return go(q ? { name: 'search', q } : { name: state.tab }); }
     const open = t.closest('[data-open]');
-    if (open) { const [kind, ...rest] = open.dataset.open.split(':'); return go({ name: 'detail', kind, id: rest.join(':') }); }
+    if (open) {
+      const [kind, ...rest] = open.dataset.open.split(':');
+      const im = open.querySelector('img');
+      flipFrom = im ? { r: im.getBoundingClientRect(), at: Date.now() } : null;
+      return go(kind === 'artist' ? { name: 'artist', id: rest.join(':') } : { name: 'detail', kind, id: rest.join(':') });
+    }
   });
 
   P.play.onclick = cmd.toggle; P.next.onclick = cmd.next; P.prev.onclick = cmd.prev;
@@ -1336,6 +1806,7 @@ function bind() {
     if ((e.ctrlKey && e.key.toLowerCase() === 'f') || (e.ctrlKey && e.key.toLowerCase() === 'k') || e.key === '/') { e.preventDefault(); $('#q').focus(); }
     if (e.ctrlKey && e.key === 'ArrowRight') cmd.next();
     if (e.ctrlKey && e.key === 'ArrowLeft') cmd.prev();
+    if (!e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'c' && state.pb?.item) toggleNP();
   });
   window.addEventListener('focus', syncPlayback);
 }
@@ -1426,6 +1897,10 @@ function renderSettings() {
   renderPlayerStatus();
   document.querySelectorAll('.tgl[data-set]').forEach((t) => { t.checked = !!settings[t.dataset.set]; });
   document.querySelectorAll('#sizeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.size === settings.size));
+  document.querySelectorAll('[data-seg]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.classList.toggle('on', settings[g.dataset.seg] === b.dataset.v)));
+  $('#accentRow').hidden = settings.theme !== 'custom';
+  $('#accentPick').value = settings.accent;
+  $('#bgImgRow').hidden = settings.bg !== 'image';
   setSlider($('#glassSlider'), glassToSlider(settings.glass));
   if (document.activeElement !== $('#discordId')) $('#discordId').value = settings.discordId || '';
   renderDiscordStatus();
@@ -1508,6 +1983,16 @@ function bindSettings() {
       if (act === 'prestart') { stopWebPlayer(); startWebPlayer(); }
       if (act === 'refresh') { Object.keys(cache).forEach((k) => delete cache[k]); render(); syncPlayback(); toast('Library refreshed'); }
     }
+    const sg = e.target.closest('[data-seg] button');
+    if (sg) {
+      const key = sg.parentElement.dataset.seg;
+      if (key === 'bg' && sg.dataset.v === 'image' && !store.get('bgImage')) { $('#bgFile').click(); return; }
+      settings[key] = sg.dataset.v;
+      applyLook(); saveSettings(); renderSettings();
+      if (key === 'albumLayout') render();
+      return;
+    }
+    if (e.target.closest('#bgPick')) { $('#bgFile').click(); return; }
     const sz = e.target.closest('[data-size]');
     if (sz && settings.size !== sz.dataset.size) {
       settings.size = sz.dataset.size;
@@ -1537,6 +2022,23 @@ function bindSettings() {
     const was = settings.djVoice; settings.djVoice = true;
     djSpeak("Hi, I'm your Adraxz DJ."); settings.djVoice = was;  // hear it once
   };
+  $('#accentPick').addEventListener('input', (e) => { settings.accent = e.target.value; applyPalette(); });
+  $('#accentPick').addEventListener('change', saveSettings);
+  $('#bgFile').addEventListener('change', (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    const im = new Image(), url = URL.createObjectURL(f);
+    im.onload = () => {  // keep a smaller copy on this PC
+      const s = Math.min(1, 1920 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      try { store.set('bgImage', c.toDataURL('image/jpeg', 0.85)); } catch { toast('That picture is too big. Try a smaller one'); return; }
+      settings.bg = 'image'; applyLook(); saveSettings(); renderSettings();
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); toast('Adraxz can\u2019t open that picture'); };
+    im.src = url;
+  });
   makeSlider($('#glassSlider'), {
     onInput: (f) => { settings.glass = sliderToGlass(f); applyLook(); },
     onCommit: (f) => { settings.glass = sliderToGlass(f); applyLook(); saveSettings(); },
@@ -1567,7 +2069,7 @@ async function init() {
     state.pb.progress_ms = 72000;
     if (settings.rememberVolume && store.get('lastVolume') != null) state.pb.device.volume_percent = store.get('lastVolume');
   } else {
-    api('/me').then((me) => { state.me = me; if (!$('#settings').hidden) renderSettings(); }).catch(() => {});
+    api('/me').then((me) => { state.me = me; if (!$('#settings').hidden) renderSettings(); updateWelcome(); }).catch(() => {});
     startWebPlayer();
     await syncPlayback();
     restoreVolume();

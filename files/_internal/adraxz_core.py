@@ -20,7 +20,7 @@ import webbrowser
 from ctypes import wintypes
 
 
-VERSION = "1.2.0"  # raise this for every update you publish
+VERSION = "2.0.0"  # raise this for every update you publish
 # ADRAXZ_DATA / ADRAXZ_PORT only exist so tests can run a second copy beside your real one
 LOG_DIR = os.environ.get("ADRAXZ_DATA") or os.path.join(os.environ.get("LOCALAPPDATA", "."), "MonoPlayer")
 
@@ -585,6 +585,14 @@ def _local_path(rel):
     return p if os.path.commonpath([p, root]) == root and p != root else None
 
 
+
+def _version_key(v):
+    """'2.0.0' -> (2, 0, 0), to compare versions."""
+    try:
+        return tuple(int(x) for x in str(v).split("."))
+    except ValueError:
+        return (0,)
+
 class Updater:
     def __init__(self):
         self.lock = threading.Lock()
@@ -602,6 +610,11 @@ class Updater:
                 files = man["files"]
             except Exception as e:  # offline, bad URL, broken manifest
                 return {"status": "error", "message": f"Couldn't check: {e}"}
+            if _version_key(man.get("version", "0")) < _version_key(VERSION):
+                # an older version on the update server (for example while testing a newer one):
+                # never go back to it
+                self.plan = None
+                return {"status": "current", "current": VERSION, "version": man.get("version", "?")}
             changed = []
             for rel, info in files.items():
                 p = _local_path(rel)

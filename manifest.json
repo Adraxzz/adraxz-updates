@@ -1,6 +1,6 @@
 {
- "version": "1.1.9",
- "notes": "Takes the media keys back out (back to how 1.1.5 played music), and keeps the fixes for when Spotify is busy",
+ "version": "1.2.0",
+ "notes": "New: DJ. A mix of your own music in short sets, with a voice that introduces each one while the music gets quieter. Find it in Playlists, and click the DJ button to switch it up.",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
@@ -8,7 +8,7 @@
   },
   "_internal/adraxz_core.py": {
    "size": 49960,
-   "sha256": "ccc15e5a80ebfc1f269ba8d1020b484de537c4a30f8c55db55f5d83684a489de"
+   "sha256": "c6e49ad193426eb2c2438a10049bbcb9737c01d4929f0bde932a87e3a38029f3"
   },
   "_internal/base_library.zip": {
    "size": 1333717,
@@ -135,8 +135,8 @@
    "sha256": "37fedcffbf73c4eb9f058f47677cb33203a436ff9390e4d38a8e01c9dad28e0b"
   },
   "_internal/ui/app.js": {
-   "size": 71957,
-   "sha256": "a9f00ad7b30f3ae038a40b1f53adce552e0a36fa092ecf3dab002bd54eb5bf1f"
+   "size": 81965,
+   "sha256": "dde8453c050c3a9819ff28d7099dcb85650906a9b7a7f3e77c652b491ea5b59b"
   },
   "_internal/ui/art.js": {
    "size": 6010,
@@ -147,8 +147,8 @@
    "sha256": "7dda6a939e16551c68758a4ee8133811078a4ac387109e090f3d1cfa92dff31c"
   },
   "_internal/ui/index.html": {
-   "size": 12680,
-   "sha256": "2efe17fd8ea54a025cf221215fa46374d36a6e7a9fa35d5fa604590716b66cbf"
+   "size": 13729,
+   "sha256": "3b51c69a8dfbfc64536912071477854eebf241b7db7593c9c11ea8e2e8903796"
   },
   "_internal/ui/logo.png": {
    "size": 17437,
@@ -159,8 +159,8 @@
    "sha256": "ebe0388904d551ab5c748e2cdb524a3d4346dcab55cfccdb0c20ae2b67b0fc1f"
   },
   "_internal/ui/style.css": {
-   "size": 29583,
-   "sha256": "32ed3dc0be457b839b3aef153744258218a9ce2909b00b7c28f190be75b0b506"
+   "size": 31877,
+   "sha256": "95510cde915c2b012a21491908aa3ad67ad5ed8868c5577caf6d16bac550fcf4"
   },
   "_internal/ui/widget.css": {
    "size": 4694,

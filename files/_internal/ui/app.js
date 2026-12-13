@@ -9,6 +9,7 @@ const SCOPES = [
   'user-read-currently-playing', 'user-library-read', 'user-library-modify',
   'playlist-read-private', 'playlist-read-collaborative',
   'playlist-modify-private', 'playlist-modify-public',
+  'user-top-read', 'user-read-recently-played',  // for the DJ
 ].join(' ');
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -44,7 +45,7 @@ const state = {
   me: null,
 };
 /* ------------------------------------------------------------------ settings */
-const SETTINGS_DEFAULT = { builtin: true, autoLaunch: true, closeSpotify: true, rememberVolume: true, glow: true, lyrics: true, glass: 0.42, size: 'small', onTop: false, widget: false, discord: false, discordId: '' };
+const SETTINGS_DEFAULT = { builtin: true, autoLaunch: true, closeSpotify: true, rememberVolume: true, glow: true, lyrics: true, djVoice: true, djVoiceName: '', glass: 0.42, size: 'small', onTop: false, widget: false, discord: false, discordId: '' };
 const settings = { ...SETTINGS_DEFAULT, ...(store.get('settings') || {}) };
 const ZOOM = { small: 0.82, large: 1 };
 function saveSettings() {
@@ -351,6 +352,7 @@ const VIEWS = {
     const pl = ensure('playlists'), al = ensure('albums');
     return `<h2>Playlists</h2>
       ${await settle(pl, 'playlists', (list) => `<div class="grid">
+        <div class="card dj" data-action="dj" title="Your music, introduced by a DJ voice"><div class="cover dj-cover"><span>DJ</span></div><div class="c-title">DJ</div><div class="c-sub">Your music, with a voice</div></div>
         <div class="card create" data-action="create"><div class="cover">${ICON.plus}</div><div class="c-title">Create Playlist</div></div>
         ${list.map((p) => cardHTML(p)).join('')}</div>`)}
       <h2 class="sec">Albums</h2>
@@ -512,6 +514,7 @@ function renderPlayer() {
   document.body.classList.toggle('paused', !pb?.is_playing);
   pushWidget();
   pushDiscord();
+  pushDJ();
   if (!it) { $('#glow').classList.remove('has-art'); if (npOpen) closeNP(); return; }
   const img = (it.album ? pickImg(it.album.images, 600) : pickImg(it.images, 600)) || fallbackArt(it.id);
   if (P.art.dataset.src !== img) {
@@ -698,6 +701,172 @@ const cmd = {
   },
   mute() { const v = state.pb?.device?.volume_percent ?? 50; setVolume(v > 0 ? 0 : lastVol || 50); },
 };
+
+/* DJ ---------------------------------------------------------------------
+   Spotify's own DJ isn't open to other apps, so Adraxz has its own: a mix of your music in
+   short sets (on repeat lately, an artist spotlight, a year to go back to, songs you haven't
+   played in a while, all-time favourites), and a voice that introduces each set while the
+   music gets quieter. The voice is Windows' own (offline); Spotify only sees one play
+   request. Click the DJ button while it plays to switch to the next set. */
+const DJ = { on: false, plan: [], sets: [], setOf: [], index: new Map(), spoken: -1, cur: 0, startedAt: 0, ducked: false };
+const djKey = (t) => t.uri || t.id;
+
+function djTrack(t) {  // a Spotify track as the DJ needs it
+  if (!t || !t.uri || t.is_local || (t.type && t.type !== 'track')) return null;
+  const names = (t.artists || []).map((a) => a.name);
+  return { id: t.id, uri: t.uri, name: t.name, artist: names[0] || '', artists: names.join(', '), year: parseInt(t.album?.release_date, 10) || 0,
+    album: t.album?.name || '', img: pickImg(t.album?.images, 300) || fallbackArt(t.id), dur: t.duration_ms, explicit: !!t.explicit };
+}
+
+async function djPools() {
+  if (state.demo) {
+    const all = DEMO.tracks.map((t, i) => ({ ...t, artist: t.artists.split(', ')[0], year: 2008 + ((i * 7) % 17) }));
+    return { short: all.slice(0, 9), long: all.slice(5), liked: all, played: all.slice(0, 3) };
+  }
+  let missing = false;
+  const get = async (path) => {
+    try { return await api(path); } catch (e) {
+      if (e.status === 429 || e.auth) throw e;
+      if (e.status === 403 || e.status === 401) missing = true;  // signed in before the DJ needed these
+      return null;
+    }
+  };
+  const [s, l, r, lk] = await Promise.all([
+    get('/me/top/tracks?time_range=short_term&limit=50'), get('/me/top/tracks?time_range=long_term&limit=50'),
+    get('/me/player/recently-played?limit=50'), get('/me/tracks?limit=50')]);
+  const list = (x, f = (i) => i) => (x?.items || []).map((i) => djTrack(f(i))).filter(Boolean);
+  return { short: list(s), long: list(l), played: list(r, (i) => i.track), liked: list(lk, (i) => i.track), missing };
+}
+
+function djPlan(p) {
+  const used = new Set(), sets = [];
+  const mix = (a) => a.map((x) => [Math.random(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+  const take = (list, n) => { const out = []; for (const t of list) { if (out.length >= n) break; if (!used.has(djKey(t))) { used.add(djKey(t)); out.push(t); } } return out; };
+  const pick = (...a) => a[Math.floor(Math.random() * a.length)];
+  const recent = new Set([...p.played, ...p.short].map(djKey));
+  const year = new Date().getFullYear();
+  const everything = [...p.short, ...p.long, ...p.liked];
+  const add = (label, tracks, intro) => { if (tracks.length >= 2) sets.push({ label, tracks, intro: intro(tracks[0]) }); };
+
+  const kinds = {
+    repeat: () => add('On repeat', take(mix(p.short.length ? p.short : p.liked), 5), (t) => pick(
+      `Let's start with what you've had on repeat lately. Here's ${t.name}, by ${t.artist}.`,
+      `First up, a few songs you can't stop playing right now. Starting with ${t.name}.`)),
+    artist: () => {
+      const count = {};
+      everything.forEach((t) => { if (!used.has(djKey(t))) count[t.artist] = (count[t.artist] || 0) + 1; });
+      const best = mix(Object.entries(count).filter(([a, n]) => a && n >= 3)).sort((x, y) => y[1] - x[1])[0];
+      if (!best) return;
+      const a = best[0];
+      add(a, take(mix(everything.filter((t) => t.artist === a)), 4), (t) => pick(
+        `You clearly can't get enough of ${a}. Here's a little run of them, starting with ${t.name}.`,
+        `Let's spend some time with ${a}. This is ${t.name}.`));
+    },
+    throwback: () => {
+      const old = everything.filter((t) => t.year && t.year <= year - 4 && !used.has(djKey(t)));
+      const byYear = {};
+      old.forEach((t) => { (byYear[t.year] ||= []).push(t); });
+      const y = mix(Object.keys(byYear).filter((k) => byYear[k].length >= 2))[0];
+      if (y) add(`Back to ${y}`, take(mix(byYear[y]), 4), (t) => pick(
+        `Let's go back to ${y}. Remember this one? ${t.name}, by ${t.artist}.`,
+        `Time for a throwback to ${y}. Here's ${t.name}.`));
+      else add('Throwbacks', take(mix(old), 4), (t) => `Time for some throwbacks. Here's ${t.name}, by ${t.artist}.`);
+    },
+    rediscover: () => add('Rediscover', take(mix([...p.liked, ...p.long].filter((t) => !recent.has(djKey(t)))), 4), (t) => pick(
+      `Here's something you haven't played in a while. ${t.name}, by ${t.artist}.`,
+      `Let's dig up an old favourite you might have forgotten. This is ${t.name}.`)),
+    alltime: () => add('All-time favourites', take(mix(p.long.length ? p.long : p.liked), 5), (t) => pick(
+      `And now, some of your all-time favourites. Starting with ${t.name}, by ${t.artist}.`,
+      `These are the songs you always come back to. Here's ${t.name}.`)),
+  };
+  kinds.repeat();
+  for (let round = 0; round < 3; round++) mix(['artist', 'throwback', 'rediscover', 'alltime']).forEach((k) => kinds[k]());
+  const h = new Date().getHours();
+  if (sets[0]) sets[0].intro = `${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}! I'm your Adraxz DJ. ${sets[0].intro}`;
+  return sets;
+}
+
+function djVoice() {
+  const voices = speechSynthesis.getVoices();
+  return voices.find((v) => v.name === settings.djVoiceName) || voices.find((v) => /Mark/.test(v.name)) ||
+    voices.find((v) => /^en/i.test(v.lang)) || voices[0] || null;
+}
+function djDuck(on) {
+  if (!onMono() || DJ.ducked === on) return;
+  DJ.ducked = on;
+  const v = (state.pb?.device?.volume_percent ?? 60) / 100;
+  web.player.setVolume(on ? v * 0.3 : v).catch(() => {});  // Adraxz's own player: no request to Spotify
+}
+let djSayT;
+function djSpeak(text) {
+  for (const el of [$('#djSay'), $('#npDjSay')]) { el.textContent = text; el.classList.add('show'); }
+  clearTimeout(djSayT);
+  djSayT = setTimeout(() => { for (const el of [$('#djSay'), $('#npDjSay')]) el.classList.remove('show'); }, Math.max(6000, text.length * 75));
+  if (settings.djVoice === false || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const v = djVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = 1.03;
+  u.onstart = () => djDuck(true);
+  u.onend = u.onerror = () => djDuck(false);
+  speechSynthesis.speak(u);
+}
+
+async function djStart() {
+  toast('Your DJ is getting ready\u2026');
+  let pools;
+  try { pools = await djPools(); } catch (e) { return handleErr(e); }
+  const sets = djPlan(pools);
+  if (!sets.length) return toast('Your DJ needs more music: save some songs in Spotify first.');
+  if (pools.missing) setTimeout(() => toast('Sign out and in again once (Settings) so your DJ can use your most-played songs'), 4000);
+  DJ.sets = sets; DJ.plan = []; DJ.setOf = []; DJ.index = new Map();
+  sets.forEach((s, i) => { s.start = DJ.plan.length; s.tracks.forEach((t) => { DJ.index.set(djKey(t), DJ.plan.length); DJ.plan.push(t); DJ.setOf.push(i); }); });
+  DJ.on = true; DJ.spoken = -1; DJ.cur = 0; DJ.startedAt = Date.now();
+  djPlayFrom(0);
+}
+function djPlayFrom(i) {
+  const t = DJ.plan[i];
+  if (state.demo) { demo.queue = DJ.plan; demo.idx = i; startDemo(t); return; }
+  optimisticTrack(t)(); renderPlayer();
+  control('/me/player/play', 'PUT', { uris: DJ.plan.slice(i, i + 100).map((x) => x.uri) });
+}
+function djSwitch() {  // Spotify's "switch it up": on to the next set, or a fresh mix after the last
+  if (!DJ.on) return djStart();
+  const next = DJ.sets[DJ.cur + 1];
+  if (!next) return djStart();
+  DJ.startedAt = Date.now();
+  djPlayFrom(next.start);
+}
+function djStop() {
+  DJ.on = false; DJ.spoken = -1;
+  try { speechSynthesis.cancel(); } catch { /* none */ }
+  djDuck(false);
+  renderDJ();
+}
+function pushDJ() {  // on every player update
+  if (DJ.on) {
+    const it = state.pb?.item;
+    const i = it ? DJ.index.get(djKey(it)) : undefined;
+    if (i === undefined) {
+      if (it && Date.now() - DJ.startedAt > 15000) djStop();  // you played something else: the DJ steps back
+    } else {
+      DJ.cur = DJ.setOf[i];
+      const s = DJ.sets[DJ.cur];
+      if (DJ.spoken !== DJ.cur && i === s.start) { DJ.spoken = DJ.cur; djSpeak(s.intro); }
+      else if (DJ.spoken !== DJ.cur) DJ.spoken = DJ.cur;  // skipped into the middle of a set: no speech
+    }
+  }
+  renderDJ();
+}
+function renderDJ() {
+  const label = DJ.on ? (DJ.sets[DJ.cur]?.label || '') : '';
+  NP.el.classList.toggle('dj-on', DJ.on);
+  for (const id of ['djPill', 'npDjPill']) {
+    const b = $('#' + id);
+    b.hidden = !DJ.on;
+    b.querySelector('.dj-set').textContent = label;
+  }
+}
 
 /* mini player --------------------------------------------------------
    A separate always-on-top window (widget.html). It has no login of its own:
@@ -1120,6 +1289,7 @@ function bind() {
     if (row) return playFromList(row.dataset.list, +row.dataset.i);
     const act = t.closest('[data-action]');
     if (act?.dataset.action === 'create') return createPlaylist();
+    if (act?.dataset.action === 'dj') return djStart();
     if (act?.dataset.action === 'back') { const q = $('#q').value.trim(); return go(q ? { name: 'search', q } : { name: state.tab }); }
     const open = t.closest('[data-open]');
     if (open) { const [kind, ...rest] = open.dataset.open.split(':'); return go({ name: 'detail', kind, id: rest.join(':') }); }
@@ -1354,6 +1524,19 @@ function bindSettings() {
     if (t.dataset.set === 'discord') { pushDiscord(true); setTimeout(renderDiscordStatus, 1500); }
     if (t.dataset.set === 'builtin') { t.checked ? startWebPlayer() : stopWebPlayer(); renderPlayerStatus(); }
   }));
+  for (const id of ['djPill', 'npDjPill']) $('#' + id).onclick = (e) => { e.stopPropagation(); djSwitch(); };
+  const vs = $('#djVoiceSel');
+  const fillVoices = () => {
+    const list = ('speechSynthesis' in window) ? speechSynthesis.getVoices() : [];
+    const cur = djVoice()?.name || '';
+    vs.innerHTML = list.map((v) => `<option${v.name === cur ? ' selected' : ''}>${esc(v.name)}</option>`).join('') || '<option>No voices</option>';
+  };
+  if ('speechSynthesis' in window) { fillVoices(); speechSynthesis.onvoiceschanged = fillVoices; }
+  vs.onchange = () => {
+    settings.djVoiceName = vs.value; saveSettings();
+    const was = settings.djVoice; settings.djVoice = true;
+    djSpeak("Hi, I'm your Adraxz DJ."); settings.djVoice = was;  // hear it once
+  };
   makeSlider($('#glassSlider'), {
     onInput: (f) => { settings.glass = sliderToGlass(f); applyLook(); },
     onCommit: (f) => { settings.glass = sliderToGlass(f); applyLook(); saveSettings(); },

@@ -37,9 +37,10 @@
     <main class="content" id="content"></main>
 
     <aside class="player" id="player">
-      <div class="art-wrap"><img class="art" id="pArt" alt=""></div>
+      <div class="art-wrap"><img class="art" id="pArt" alt=""><div class="dj-say" id="djSay"></div></div>
       <div class="meta">
         <div class="titles">
+          <button class="dj-pill" id="djPill" hidden title="Switch it up: on to the next set"><span class="dj-dot"></span><b>DJ</b><span class="dj-set"></span><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7"/></svg></button>
           <div class="p-title" id="pTitle"></div>
           <div class="p-artist" id="pArtist"></div>
         </div>
@@ -95,10 +96,12 @@
     <div class="np-main">
       <div class="np-left">
       <img class="np-art" id="npArt" alt="" title="Back to library">
+      <button class="dj-pill" id="npDjPill" hidden title="Switch it up: on to the next set"><span class="dj-dot"></span><b>DJ</b><span class="dj-set"></span><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7"/></svg></button>
       <div class="np-title" id="npTitle"></div>
       <div class="np-artist" id="npArtist"></div>
       <div class="np-wave"><canvas id="npWave" title="Click to jump"></canvas></div>
       <div class="np-times"><span id="npPos">0:00</span><span id="npDur">0:00</span></div>
+      <div class="dj-say np" id="npDjSay"></div>
       <div class="np-ctl">
         <button class="icon big" id="npPrev" title="Previous"><svg viewBox="0 0 24 24" class="solid"><rect x="4.5" y="5" width="2.4" height="14" rx=".6"/><path d="M19.5 5.6v12.8c0 .6-.7 1-1.2.6L9 12.6c-.4-.3-.4-.9 0-1.2l9.3-6.4c.5-.4 1.2 0 1.2.6z"/></svg></button>
         <button class="playbtn sm" id="npPlay" title="Play / Pause">
@@ -163,6 +166,10 @@
   <label class="s-row"><span><b>Open Spotify when needed</b><small>If the built-in player is off or can’t play, start the Spotify app</small></span><input type="checkbox" class="tgl" data-set="autoLaunch"></label>
   <label class="s-row"><span><b>Close Spotify with Adraxz</b><small>If Adraxz started the Spotify app, close it when Adraxz closes</small></span><input type="checkbox" class="tgl" data-set="closeSpotify"></label>
   <label class="s-row"><span><b>Remember volume</b><small>Start at the level you left it on</small></span><input type="checkbox" class="tgl" data-set="rememberVolume"></label>
+
+  <div class="s-label">DJ</div>
+  <label class="s-row"><span><b>DJ voice</b><small>A voice introduces each set while the DJ plays</small></span><input type="checkbox" class="tgl" data-set="djVoice"></label>
+  <div class="s-row"><span><b>Voice</b><small>Windows' voices on this PC</small></span><select class="s-select" id="djVoiceSel"></select></div>
 
   <div class="s-label">Appearance</div>
   <label class="s-row"><span><b>Lyrics</b><small>Show the words next to the cover in Now Playing</small></span><input type="checkbox" class="tgl" data-set="lyrics"></label>

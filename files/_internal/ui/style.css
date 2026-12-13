@@ -456,6 +456,30 @@ body.np-open .shell { border-color: transparent; }
 .lyr-note { font-size: 13px; color: rgba(255,255,255,.5); margin: 0 0 20px; letter-spacing: .02em; }
 .lyr.msg { height: 100%; padding: 0; display: grid; place-items: center; text-align: center; font-size: 17px; color: rgba(255,255,255,.55); }
 
+/* DJ */
+.dj-cover { display: grid; place-items: center; border: 0;
+  background: radial-gradient(circle at 30% 25%, #7dd3fc 0, transparent 45%), radial-gradient(circle at 75% 80%, #a78bfa 0, transparent 50%), linear-gradient(135deg, #0f766e, #1d4ed8 55%, #312e81); }
+.dj-cover span { font-size: 58px; font-weight: 800; letter-spacing: -.04em; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.35); transition: transform .45s cubic-bezier(.2,.7,.2,1); }
+.card.dj:hover .dj-cover span { transform: scale(1.06); }
+.dj-pill { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; margin-bottom: 8px; padding: 4px 11px 4px 9px; border-radius: 999px;
+  font-size: 12.5px; color: #fff; background: linear-gradient(135deg, rgba(15,118,110,.55), rgba(29,78,216,.55)); border: 1px solid rgba(255,255,255,.16); }
+.dj-pill:hover { background: linear-gradient(135deg, rgba(15,118,110,.8), rgba(29,78,216,.8)); }
+.dj-pill b { font-weight: 800; letter-spacing: .02em; }
+.dj-pill .dj-set { color: rgba(255,255,255,.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dj-pill svg { width: 14px; height: 14px; flex: none; stroke-width: 2; opacity: .85; }
+.dj-dot { width: 7px; height: 7px; border-radius: 50%; background: #5eead4; box-shadow: 0 0 8px #5eead4; animation: djPulse 1.6s ease-in-out infinite; }
+@keyframes djPulse { 50% { opacity: .35; } }
+.art-wrap { position: relative; }
+.dj-say { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 9px 12px; border-radius: 10px; font-size: 13px; line-height: 1.4;
+  background: rgba(10,10,14,.78); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(8px);
+  opacity: 0; transform: translateY(6px); transition: opacity .35s, transform .35s; pointer-events: none; }
+.dj-say.show { opacity: 1; transform: none; }
+.dj-say.np { position: static; display: none; max-width: 520px; margin: 12px auto 0; text-align: center; font-size: 14px; background: rgba(0,0,0,.28); }
+.np.dj-on .dj-say.np { display: block; }
+.np-left .dj-pill { margin: 20px 0 -10px; }
+.s-select { height: 32px; max-width: 220px; padding: 0 10px; border-radius: 8px; background: rgba(255,255,255,.06); border: 1px solid var(--line-2); color: inherit; font-size: 13px; }
+.s-select option { background: #1b1b1f; }
+
 /* top bar and buttons fade out while you just listen; any mouse movement brings them back */
 .np.idle .np-top, .np.idle .np-ctl, .np.idle .np-times { opacity: 0; }
 .np.idle { cursor: none; }

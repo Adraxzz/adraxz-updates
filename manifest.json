@@ -1,14 +1,14 @@
 {
- "version": "2.0.0",
- "notes": "Adraxz 2.0: a new look, the cover becomes the room, cinematic mode (press C), Made For You mixes, and themes in Settings.",
+ "version": "2.2.0",
+ "notes": "Adraxz 2.2: Smart Shuffle, a queue, and Weekly Diagnosis.",
  "files": {
   "Adraxz.exe": {
    "size": 4748716,
    "sha256": "dc45e4a3689d2420338d447e0048b43ca1426a201510e003ee7c57aed4ec0c82"
   },
   "_internal/adraxz_core.py": {
-   "size": 50491,
-   "sha256": "e972ddd58612ab08e6836a6c5fa361b8600b47517e50995ada4cf2ea991ba78c"
+   "size": 53980,
+   "sha256": "aa5623f60cdf0dcf0834f0e5bddaf9a6522536ddb682cecee564343f63c75c23"
   },
   "_internal/base_library.zip": {
    "size": 1333717,
@@ -135,8 +135,8 @@
    "sha256": "37fedcffbf73c4eb9f058f47677cb33203a436ff9390e4d38a8e01c9dad28e0b"
   },
   "_internal/ui/app.js": {
-   "size": 114915,
-   "sha256": "8404fcbf0b9e63d4471d01743cd96669f5a1a5a63be862d2501fa6d1b48ab286"
+   "size": 155380,
+   "sha256": "24ad82ac97a47159b1c516be6804dbcc2d7a92e296c48d308b9d167608eaa9a4"
   },
   "_internal/ui/art.js": {
    "size": 6010,
@@ -147,8 +147,8 @@
    "sha256": "7dda6a939e16551c68758a4ee8133811078a4ac387109e090f3d1cfa92dff31c"
   },
   "_internal/ui/index.html": {
-   "size": 16514,
-   "sha256": "9eb99bde0cd9acb8819c45e32c5cd52fac1eafe8cee011b2cb9f6f3405b1e4c6"
+   "size": 17238,
+   "sha256": "ed755656a3c717f6df52b6cd33a578d168d414164644aa140d0b7546321c73d1"
   },
   "_internal/ui/logo.png": {
    "size": 17437,
@@ -159,20 +159,20 @@
    "sha256": "ebe0388904d551ab5c748e2cdb524a3d4346dcab55cfccdb0c20ae2b67b0fc1f"
   },
   "_internal/ui/style.css": {
-   "size": 48582,
-   "sha256": "22ff0f451bed5914aaeb8dc163f6eeffa9d62c9cd068d6f01ad980e2b6a7a4bb"
+   "size": 52531,
+   "sha256": "dcf014a09df244efc4baad93e2591fdcc69e00f686465a87a329980bca4a6e16"
   },
   "_internal/ui/widget.css": {
-   "size": 4694,
-   "sha256": "70325e8a79c10e51295443e613f54b1f249d020229230216e7450c069d703ba8"
+   "size": 4870,
+   "sha256": "425422d1375f46fe19b50f1a2ce9443a7f3d5aa559768e8d3e25857980c388e2"
   },
   "_internal/ui/widget.html": {
-   "size": 3365,
-   "sha256": "e7ed698696555b4c5b0e99151b3e2f2c55336834bcb98c010ff1502ebe92688f"
+   "size": 3527,
+   "sha256": "019467690a634640d50cec936f9dcbcbabd0afad8747c7974d492bd87038fb7d"
   },
   "_internal/ui/widget.js": {
-   "size": 3925,
-   "sha256": "32fc938323b13fd278f42d2568edfe59034ed84a333aaa589746ccd8797fdf3c"
+   "size": 4061,
+   "sha256": "d42ce22883a9a4fb46def6449a1b02c68ce81babc7470741738b5201e631a273"
   },
   "_internal/webview/js/api.js": {
    "size": 8612,

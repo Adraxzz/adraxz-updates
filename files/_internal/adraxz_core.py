@@ -20,7 +20,7 @@ import webbrowser
 from ctypes import wintypes
 
 
-VERSION = "2.0.0"  # raise this for every update you publish
+VERSION = "2.2.0"  # raise this for every update you publish
 # ADRAXZ_DATA / ADRAXZ_PORT only exist so tests can run a second copy beside your real one
 LOG_DIR = os.environ.get("ADRAXZ_DATA") or os.path.join(os.environ.get("LOCALAPPDATA", "."), "MonoPlayer")
 
@@ -191,6 +191,76 @@ def _dpapi(data, protect):
         kernel32.LocalFree(out.data)
 
 
+# ---------------------------------------------------------------- listening history
+class Listening:
+    """What you played, for Weekly Diagnosis. One line per play in a file per month
+    (listening\\2026-12.jsonl) in Adraxz's data folder. It never leaves this PC."""
+
+    DIR = os.path.join(DATA_DIR, "listening")
+
+    def __init__(self):
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _month(ms):
+        return time.strftime("%Y-%m", time.localtime(ms / 1000))
+
+    def add(self, records):
+        with self._lock:
+            os.makedirs(self.DIR, exist_ok=True)
+            by = {}
+            for r in records:
+                by.setdefault(self._month(r["t"]), []).append(json.dumps(r, ensure_ascii=False, separators=(",", ":")))
+            for month, lines in by.items():
+                with open(os.path.join(self.DIR, month + ".jsonl"), "a", encoding="utf-8") as f:
+                    f.write("\n".join(lines) + "\n")
+        return True
+
+    def load(self, since_ms=0):
+        out, first = [], self._month(since_ms) if since_ms > 0 else ""
+        with self._lock:
+            try:
+                names = sorted(n for n in os.listdir(self.DIR) if n.endswith(".jsonl") and n[:7] >= first)
+            except OSError:
+                return []
+            for n in names:
+                with open(os.path.join(self.DIR, n), encoding="utf-8", errors="replace") as f:
+                    for line in f:
+                        try:
+                            r = json.loads(line)
+                            if r["t"] >= since_ms:
+                                out.append(r)
+                        except (ValueError, KeyError, TypeError):
+                            continue  # a line cut off by a crash: skip only that one
+        return out
+
+    def load_reports(self):
+        try:
+            with open(os.path.join(self.DIR, "diagnosis.json"), encoding="utf-8") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            return {}
+        except ValueError as e:  # keep the damaged file aside instead of writing over it
+            log(f"diagnosis.json can't be read: {e}")
+            path = os.path.join(self.DIR, "diagnosis.json")
+            os.replace(path, path + ".damaged")
+            return {}
+
+    def save_reports(self, data):
+        with self._lock:
+            os.makedirs(self.DIR, exist_ok=True)
+            path = os.path.join(self.DIR, "diagnosis.json")
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(path + ".tmp", path)  # all or nothing
+        return True
+
+
+_listening = Listening()
+
+
 class Api:
     """Called from the page for the custom title-bar buttons."""
 
@@ -275,6 +345,19 @@ class Api:
     def page_log(self, msg):
         """A line from the page for adraxz.log (for example when Spotify says "too many requests")."""
         log("page: " + str(msg)[:400])
+
+    # what you listened to, and the weekly diagnoses made from it: only on this PC
+    def listening_add(self, records):
+        return _listening.add(records)
+
+    def listening_load(self, since_ms=0):
+        return _listening.load(since_ms)
+
+    def diagnosis_load(self):
+        return _listening.load_reports()
+
+    def diagnosis_save(self, data):
+        return _listening.save_reports(data)
 
     def discord_status(self):
         return _discord.status
@@ -791,6 +874,12 @@ class DiscordStatus:
             for k in ("details", "state"):
                 v = str(activity.get(k) or "")[:128]
                 activity[k] = v if len(v) >= 2 else (v + "  ")[:2]  # Discord wants 2 to 128 characters
+            assets = dict(activity.get("assets") or {})
+            v = str(assets.get("large_text") or "").strip()[:128]
+            if len(v) < 2:  # an album called "x", say: Discord refuses the whole status for it
+                v = f"Album: {v}" if v else "Adraxz"
+            assets["large_text"] = v
+            activity["assets"] = assets
         op, r = self._frame(1, {"cmd": "SET_ACTIVITY", "args": {"pid": os.getpid(), "activity": activity or None},
                                 "nonce": str(time.time())})
         if r.get("evt") == "ERROR":

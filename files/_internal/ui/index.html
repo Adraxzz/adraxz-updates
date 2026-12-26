@@ -20,12 +20,12 @@
   <aside class="side pywebview-drag-region">
     <button class="brand" id="brand" title="Account"><img src="/mark.png" alt="Adraxz" draggable="false"></button>
     <nav class="nav" id="tabs">
-      <button data-tab="home"><svg viewBox="0 0 24 24" class="solid"><path d="M3.5 10.6 12 3.6l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-6h-5.6v6H5A1.5 1.5 0 0 1 3.5 19z"/></svg><span>Home</span></button>
-      <button data-tab="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span>Search</span></button>
-      <button data-tab="library"><svg viewBox="0 0 24 24"><path d="M5 19V8M9.5 19V5M14 19v-8M18.5 19v-5"/></svg><span>Your Library</span></button>
+      <button data-tab="home" title="Home"><svg viewBox="0 0 24 24" class="solid"><path d="M3.5 10.6 12 3.6l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-6h-5.6v6H5A1.5 1.5 0 0 1 3.5 19z"/></svg><span>Home</span></button>
+      <button data-tab="search" title="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span>Search</span></button>
+      <button data-tab="library" title="Your Library"><svg viewBox="0 0 24 24"><path d="M5 19V8M9.5 19V5M14 19v-8M18.5 19v-5"/></svg><span>Your Library</span></button>
+      <button data-tab="diagnosis" title="Weekly Diagnosis"><svg viewBox="0 0 24 24"><path d="M2.5 12.5H7l2.6-7 4.6 13 2.5-6h4.8"/></svg><span>Weekly Diagnosis</span></button>
     </nav>
     <div class="side-sep"></div>
-    <div class="side-head"><span>Playlists</span><button id="sideNew" title="Create playlist"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
     <div class="side-pl" id="sidePl"></div>
     <button class="side-set gear" id="gear" title="Settings">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.4 7.4 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 2.6-1.5l2.4 1 2-3.4z"/></svg><span>Settings</span>
@@ -45,10 +45,11 @@
 
   <aside class="player" id="player">
     <div class="p-top pywebview-drag-region"></div>
-    <div class="art-wrap"><img class="art" id="pArt" alt="" title="Cinematic mode"><div class="dj-say" id="djSay"></div></div>
+    <div class="art-wrap"><img class="art" id="pArt" alt="" title="Cinematic mode (C)"><div class="dj-say" id="djSay"></div></div>
     <div class="meta">
       <div class="titles">
         <button class="dj-pill" id="djPill" hidden title="Switch it up: on to the next set"><span class="dj-dot"></span><b>DJ</b><span class="dj-set"></span><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7"/></svg></button>
+        <div class="rec-tag" id="recTag" hidden><svg viewBox="0 0 24 24" class="solid"><path d="M12 2.5c.9 5.6 3.9 8.6 9.5 9.5-5.6.9-8.6 3.9-9.5 9.5-.9-5.6-3.9-8.6-9.5-9.5 5.6-.9 8.6-3.9 9.5-9.5z"/></svg><span></span></div>
         <div class="p-title" id="pTitle"></div>
         <button class="p-artist" id="pArtist" title="Go to the artist"></button>
       </div>
@@ -61,6 +62,7 @@
       <div class="controls">
         <button class="icon dim" id="pShuffle" title="Shuffle">
           <svg viewBox="0 0 24 24"><path d="M3 7h3.5c2.2 0 3.6 1.2 4.8 3.2l1.4 2.6c1.2 2 2.6 3.2 4.8 3.2H21M18 13l3 3-3 3M3 17h3.5c1.3 0 2.3-.4 3.1-1.2M14.4 8.2c.8-.8 1.8-1.2 3.1-1.2H21M18 4l3 3-3 3"/></svg>
+          <svg viewBox="0 0 24 24" class="solid spark"><path d="M12 2.5c.9 5.6 3.9 8.6 9.5 9.5-5.6.9-8.6 3.9-9.5 9.5-.9-5.6-3.9-8.6-9.5-9.5 5.6-.9 8.6-3.9 9.5-9.5z"/></svg>
         </button>
         <button class="icon big" id="pPrev" title="Previous">
           <svg viewBox="0 0 24 24" class="solid"><rect x="4.5" y="5" width="2.4" height="14" rx=".6"/><path d="M19.5 5.6v12.8c0 .6-.7 1-1.2.6L9 12.6c-.4-.3-.4-.9 0-1.2l9.3-6.4c.5-.4 1.2 0 1.2.6z"/></svg>
@@ -82,12 +84,13 @@
         <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" class="solid-ish"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a8 8 0 0 1 0 11"/></svg>
       </button>
       <div class="slider vol" id="pVol"><div class="fill"></div><div class="knob"></div></div>
-      <button class="icon dim" id="cineBtn" title="Cinematic mode (C)"><svg viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button class="icon dim" id="pQueue" title="Queue"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h9"/></svg></button>
       <button class="icon dim" id="pDevices" title="Devices">
         <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="15" height="11" rx="1.5"/><path d="M7 19.5h6"/><rect x="15.5" y="9.5" width="5.5" height="10" rx="1.2" fill="#121214"/></svg>
       </button>
     </div>
     <div class="devices" id="devices" hidden></div>
+    <div class="devices queue" id="queue" hidden></div>
   </aside>
 
 
@@ -215,6 +218,12 @@
     <button class="sbtn" id="updBtn">Check for updates</button></div>
 </div>
 <div class="toast" id="toast"></div>
+<!-- once a week, when a new Weekly Diagnosis is ready -->
+<div class="weekly" id="weekly" role="status" hidden>
+  <b>Your Weekly Diagnosis is here.</b>
+  <p>Your listening habits from last week have been analyzed.</p>
+  <div><button class="sbtn white" id="weeklyGo">View Diagnosis</button><button class="sbtn" id="weeklyNo">Dismiss</button></div>
+</div>
 <div class="updated" id="updated" hidden>
   <img src="/mark.png" alt="">
   <div><b id="updTitle"></b><small id="updNotes"></small></div>

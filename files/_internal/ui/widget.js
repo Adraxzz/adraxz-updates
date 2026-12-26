@@ -34,6 +34,8 @@ window.setState = (s) => {
   $('#dur').textContent = fmt(s.duration);
   $('#like').classList.toggle('on', !!s.liked);
   $('#shuffle').classList.toggle('on', !!s.shuffle);
+  $('#shuffle').classList.toggle('smart', !!(s.shuffle && s.smart));
+  $('#shuffle').title = s.shuffle && s.smart ? 'Smart Shuffle' : 'Shuffle';
   $('#repeat').classList.toggle('on', s.repeat && s.repeat !== 'off');
   $('#repeat').classList.toggle('track', s.repeat === 'track');
   tick();
@@ -64,7 +66,7 @@ $('#play').onclick = () => {
 };
 $('#next').onclick = () => send('next');
 $('#prev').onclick = () => send('prev');
-$('#shuffle').onclick = () => { $('#shuffle').classList.toggle('on'); send('shuffle'); };
+$('#shuffle').onclick = () => send('shuffle');  // off, shuffle, Smart Shuffle
 $('#repeat').onclick = () => send('repeat');
 $('#like').onclick = () => { $('#like').classList.toggle('on'); send('like'); };
 $('#open').onclick = () => send('open');

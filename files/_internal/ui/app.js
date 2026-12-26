@@ -26,7 +26,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ICON = {
   play: '<svg viewBox="0 0 24 24" class="solid"><path d="M7.5 4.8v14.4c0 .8.9 1.3 1.6.8l11-7.2c.6-.4.6-1.2 0-1.6l-11-7.2c-.7-.5-1.6 0-1.6.8z"/></svg>',
   plus: '<svg viewBox="0 0 64 64"><path d="M32 8v48M8 32h48"/></svg>',
-  back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M20 12H4M10.5 5.5 4 12l6.5 6.5"/></svg>',
   shuffle: '<svg viewBox="0 0 24 24"><path d="M3 7h3.5c2.2 0 3.6 1.2 4.8 3.2l1.4 2.6c1.2 2 2.6 3.2 4.8 3.2H21M18 13l3 3-3 3M3 17h3.5c1.3 0 2.3-.4 3.1-1.2M14.4 8.2c.8-.8 1.8-1.2 3.1-1.2H21M18 4l3 3-3 3"/></svg>',
   computer: '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16.5V20"/></svg>',
   phone: '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>',
@@ -212,8 +212,9 @@ async function api(path, { method = 'GET', body, retry = true } = {}) {
 }
 
 function logout(expired) {
+  if (listen.cur?.ms >= 5000) store.set('listenNow', listenRec());
   stopWebPlayer();
-  store.del('token');
+  store.del('token'); store.del('meId');
   try { host()?.clear_token(); } catch { /* preview */ }
   if (expired) toast('Spotify session expired, please connect again');
   setTimeout(() => location.replace('/'), expired ? 1200 : 0);
@@ -272,7 +273,12 @@ const DEMO = (() => {
     return { id: 't' + i, uri: 'demo:track:' + i, name: n, artists: al.sub, album: al.name, img: al.img, explicit: i % 3 !== 1, dur: 140000 + ((i * 37919) % 110000) };
   });
   [...albums, ...playlists].forEach((x) => items.set(`${x.kind}:${x.id}`, x));
-  return { albums, playlists, tracks };
+  // sample recommendations for Smart Shuffle: not in any sample playlist
+  const more = ['Outer Ring', 'Half Light', 'Low Tide', 'Static Bloom', 'North Window', 'Long Exposure', 'Quiet Engine', 'Second Sun'].map((n, i) => {
+    const al = albums[(i * 5 + 2) % albums.length];
+    return { id: 'm' + i, uri: 'demo:more:' + i, name: n, artists: al.sub, album: al.name, img: al.img, explicit: false, dur: 150000 + i * 9000, ars: [{ id: al.sub, name: al.sub }], reason: `More from ${al.sub}` };
+  });
+  return { albums, playlists, tracks, more };
 })();
 
 /* ------------------------------------------------------------------ data */
@@ -335,8 +341,8 @@ function rowsHTML(tracks, { ctx = null, numbered = false, compact = false, limit
   return `<div class="songs ${compact ? 'compact' : ''}">${(limit ? tracks.slice(0, limit) : tracks).map((t, i) => `
     <div class="row" data-list="${k}" data-i="${i}" data-id="${esc(t.id)}">
       ${numbered ? `<div class="num">${i + 1}</div>` : `<div class="r-art"><img loading="lazy" src="${esc(t.img)}" alt=""></div>`}
-      <div><div class="r-name">${esc(t.name)}</div><div class="r-artist">${esc(t.artists)}</div></div>
-      <div class="r-album">${esc(t.album)}</div>
+      <div class="r-name" title="${esc(t.name)}">${esc(t.name)}</div>
+      <div class="r-artist" title="${esc(t.album)}">${esc(t.artists)}</div>
       <div class="r-e">${t.explicit ? '<span class="badge">E</span>' : ''}</div>
       <div class="r-dur">${fmt(t.dur)}</div>
     </div>`).join('')}</div>`;
@@ -653,9 +659,9 @@ function go(view, { keepScroll } = {}) {
   if (['playlists', 'albums', 'songs'].includes(view.name)) view = { name: 'library', sub: view.name };  // the library's three parts
   if (view.name === 'discover') view = { name: 'search' };
   if (view.name === 'library') { state.lib = view.sub || state.lib || 'playlists'; store.set('lib', state.lib); }
-  if (['home', 'search', 'library'].includes(view.name)) { state.tab = view.name; store.set('tab', view.name === 'search' ? 'home' : view.name); store.set('v2', 1); }
+  if (['home', 'search', 'library', 'diagnosis'].includes(view.name)) { state.tab = view.name; store.set('tab', ['search', 'diagnosis'].includes(view.name) ? 'home' : view.name); store.set('v2', 1); }
   state.view = view;
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab && view.name === state.tab));
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === state.tab));
   if (!keepScroll) $('#content').scrollTop = 0;
   render();
 }
@@ -711,6 +717,7 @@ function setPlayback(pb) {
     if (Math.abs((pb.device.volume_percent ?? volHold.v) - volHold.v) <= 1) volHold.until = 0;
     else pb.device.volume_percent = volHold.v;
   }
+  listenStep();  // count what played until now, before it changes
   const prevId = state.pb?.item?.id;
   state.pb = pb && pb.item ? pb : (pb && pb.device ? { ...pb, item: null } : null);
   state.pbAt = performance.now();
@@ -760,6 +767,7 @@ function renderPlayer() {
   pushWidget();
   pushDiscord();
   pushDJ();
+  smartStep();
   if (!it) { $('#glow').classList.remove('on'); $('#glow2').classList.remove('on'); if (npOpen) closeNP(); return; }
   const img = (it.album ? pickImg(it.album.images, 600) : pickImg(it.images, 600)) || fallbackArt(it.id);
   seedWave(it);
@@ -795,6 +803,7 @@ function renderPlayer() {
 let endSyncAt = 0;
 function tick() {
   const pb = state.pb; if (!pb?.item) return;
+  smartTick();
   const pos = curPos();
   if (!seekDrag.active) { setSlider(P.seek, pos / pb.item.duration_ms); P.pos.textContent = fmt(pos); }
   if (pb.is_playing && pos >= pb.item.duration_ms && Date.now() - endSyncAt > 1500) {
@@ -905,8 +914,8 @@ async function waitForDevice(ms) {
 }
 
 const asItem = (t) => ({ id: t.id, uri: t.uri, name: t.name, artists: t.artists.split(', ').map((name) => ({ name })), album: { images: [{ url: t.img }] }, duration_ms: t.dur });
-function optimisticTrack(t) {
-  return () => { state.pb = { ...(state.pb || { device: { volume_percent: 60 }, shuffle_state: false, repeat_state: 'off' }), item: asItem(t), progress_ms: 0, is_playing: true }; state.pbAt = performance.now(); };
+function optimisticTrack(t, ctx) {
+  return () => { if (!ctx) smart.ctx = null; state.pb = { ...(state.pb || { device: { volume_percent: 60 }, shuffle_state: false, repeat_state: 'off' }), item: asItem(t), context: ctx ? { uri: ctx } : null, optimistic: true, progress_ms: 0, is_playing: true }; state.pbAt = performance.now(); };
 }
 
 function playFromList(key, i) {
@@ -914,7 +923,7 @@ function playFromList(key, i) {
   const t = L.tracks[i];
   if (state.demo) { demo.queue = L.tracks; demo.idx = i; return startDemo(t); }
   const body = L.ctx ? { context_uri: L.ctx, offset: { uri: t.uri } } : { uris: L.tracks.slice(i, i + 100).map((x) => x.uri) };
-  optimisticTrack(t)();
+  optimisticTrack(t, L.ctx)();
   renderPlayer();
   control('/me/player/play', 'PUT', body);
 }
@@ -938,12 +947,23 @@ const cmd = {
     if (state.pb.is_playing) control('/me/player/pause', 'PUT', null, () => { state.pb.progress_ms = curPos(); state.pb.is_playing = false; });
     else control('/me/player/play', 'PUT', null, () => { state.pb.is_playing = true; });
   },
-  next() { if (state.demo) return demoAdvance(1); control('/me/player/next', 'POST'); },
+  async next() {
+    if (state.demo) return demoAdvance(1);
+    if (smartDue()) await smartPush();
+    control('/me/player/next', 'POST');
+  },
   prev() {
     if (state.demo) return curPos() > 3000 ? (state.pb.progress_ms = 0, state.pbAt = performance.now(), renderPlayer()) : demoAdvance(-1);
     control('/me/player/previous', 'POST');
   },
-  shuffle() { const s = !state.pb?.shuffle_state; control(`/me/player/shuffle?state=${s}`, 'PUT', null, () => { state.pb.shuffle_state = s; }); },
+  shuffle() {  // off, shuffle, Smart Shuffle, off
+    const on = !!state.pb?.shuffle_state;
+    if (on && !smart.on && !DJ.on) { smartStart(); return renderPlayer(); }
+    if (on && DJ.on) toast('Smart Shuffle is for your own music. The DJ already mixes it');
+    smartStop();
+    smart.grace = Date.now() + 5000;  // Spotify may report the old setting for a moment
+    control(`/me/player/shuffle?state=${!on}`, 'PUT', null, () => { state.pb.shuffle_state = !on; });
+  },
   repeat() {
     const order = ['off', 'context', 'track'];
     const s = order[(order.indexOf(state.pb?.repeat_state || 'off') + 1) % 3];
@@ -1130,7 +1150,7 @@ async function pushWidget(force) {
     has: true, title: it.name, img,
     artist: it.artists ? it.artists.map((a) => a.name).join(', ') : (it.show?.name || ''),
     playing: !!pb.is_playing, duration: it.duration_ms, shuffle: !!pb.shuffle_state, repeat: pb.repeat_state || 'off',
-    liked: !!state.liked, volume: pb.device?.volume_percent ?? 50,
+    smart: smart.on, liked: !!state.liked, volume: pb.device?.volume_percent ?? 50,
     glow: await blurredArt(img, 'saturate(140%)'),
   } : { has: false };
   const key = JSON.stringify(s);
@@ -1250,6 +1270,13 @@ function askText(title, placeholder) {
     m.onclick = (e) => { if (e.target === m || e.target.hasAttribute('data-close')) done(''); };
   });
 }
+async function makePlaylist(name) {
+  try { return await api('/me/playlists', { method: 'POST', body: { name, public: false } }); } catch (e) {
+    if (e.status !== 404 && e.status !== 405) throw e;
+    state.me ||= await api('/me');
+    return api(`/users/${encodeURIComponent(state.me.id)}/playlists`, { method: 'POST', body: { name, public: false } });
+  }
+}
 async function createPlaylist() {
   const name = await askText('New playlist', 'Playlist name');
   if (!name) return;
@@ -1258,11 +1285,7 @@ async function createPlaylist() {
     DEMO.playlists.unshift(p); items.set('playlist:' + p.id, p); render(); return;
   }
   try {
-    try { await api('/me/playlists', { method: 'POST', body: { name, public: false } }); } catch (e) {
-      if (e.status !== 404 && e.status !== 405) throw e;
-      state.me ||= await api('/me');
-      await api(`/users/${encodeURIComponent(state.me.id)}/playlists`, { method: 'POST', body: { name, public: false } });
-    }
+    await makePlaylist(name);
     delete cache.playlists; toast(`Created "${name}"`); render();
   } catch (e) { toast(e.message); }
 }
@@ -1270,13 +1293,20 @@ async function createPlaylist() {
 /* demo player ------------------------------------------------------- */
 const demo = { queue: DEMO.tracks, idx: 0, liked: new Set(['t0']) };
 function startDemo(t) {
+  const ctx = smart.ctx;
   optimisticTrack(t)();
+  if (smart.queueOf === demo.queue) smart.ctx = ctx; else smart.queueOf = demo.queue;  // still the same sample list
   state.pb.device = { ...(state.pb.device || {}), name: 'This PC', volume_percent: state.pb.device?.volume_percent ?? 60 };
   checkLiked(t.id); renderPlayer();
 }
 function demoAdvance(dir) {
   const pb = state.pb; if (!pb) return;
   if (dir > 0 && pb.repeat_state === 'track') { pb.progress_ms = 0; state.pbAt = performance.now(); return renderPlayer(); }
+  if (dir > 0 && smartDue()) {
+    const t = smart.recs.shift();
+    smart.pushed.set(t.uri, { ...t, age: 0 }); smartMark(t);
+    return startDemo(t);
+  }
   const n = demo.queue.length;
   demo.idx = pb.shuffle_state && dir > 0 ? Math.floor(Math.random() * n) : (demo.idx + dir + n) % n;
   startDemo(demo.queue[demo.idx]);
@@ -1686,7 +1716,6 @@ function bindNP() {
   $('#npPrev').onclick = cmd.prev;
   $('#npNext').onclick = cmd.next;
   NP.el.addEventListener('mousemove', npWake);
-  $('#cineBtn').onclick = toggleNP;
   P.artist.onclick = () => { const a = state.pb?.item?.artists?.[0]; if (a?.id && !state.demo) { $('#q').value = ''; go({ name: 'artist', id: a.id }); } else if (state.demo) go({ name: 'artist', id: 'd0' }); };
   // scrolling the lyrics yourself pauses following the song for a few seconds
   ['wheel', 'pointerdown'].forEach((ev) => LYR.box.addEventListener(ev, () => { LYR.handsOffUntil = performance.now() + 4000; }, { passive: true }));
@@ -1696,6 +1725,558 @@ function bindNP() {
     const ms = Math.round(f * (state.pb?.item?.duration_ms || 0));
     control(`/me/player/seek?position_ms=${ms}`, 'PUT', null, () => { state.pb.progress_ms = ms; state.pbAt = performance.now(); });
   });
+}
+
+/* ------------------------------------------------------------------ Smart Shuffle
+   Shuffle's third state: your playlist, shuffled by Spotify, with a recommended song after
+   every few of its own. Spotify's recommendations, related artists and mood data are closed
+   to apps like Adraxz, so the picks are made here: more from the playlist's artists, its
+   genres, and songs you play a lot that fit it. A pick goes into Spotify's queue just before
+   it's needed, so it can be removed until then, and it is never saved to the playlist. */
+const SMART_GAP = 3;             // playlist songs between two recommendations
+const SMART_REST = 21 * 864e5;   // don't suggest the same song again for three weeks
+const SPARK = '<svg viewBox="0 0 24 24" class="solid spark"><path d="M12 2.5c.9 5.6 3.9 8.6 9.5 9.5-5.6.9-8.6 3.9-9.5 9.5-.9-5.6-3.9-8.6-9.5-9.5 5.6-.9 8.6-3.9 9.5-9.5z"/></svg>';
+const smart = { on: store.get('smart') === true, ctx: null, src: [], recs: [], since: 1, last: null, cur: null, pushed: new Map(), dropped: new Set(),
+  token: 0, loading: false, note: '', grace: 0, pushing: false, failedOn: null, startedAt: 0, refillAt: 0, queue: null };
+const songKey = (name, artist) => `${String(name).toLowerCase().replace(/\s*[([](feat|with|ft)\b.*$|\s+-\s+.*(remaster|version|edit|mono|stereo|live).*$/i, '').trim()}|${String(artist || '').toLowerCase()}`;
+const smartSrcCache = new Map();
+
+function smartTrack(t) {  // a full Spotify track, with what the picks need
+  const n = t && !t.is_local && normTrack(t);
+  return n && { ...n, img: pickImg(t.album?.images, 64) || n.img, ars: (t.artists || []).map((a) => ({ id: a.id, name: a.name })), year: parseInt(t.album?.release_date, 10) || 0 };
+}
+const keyOf = (t) => songKey(t.name, t.ars ? t.ars[0]?.name : (t.artists || '').split(', ')[0]);
+
+/* genres (and a picture) of an artist: asked once per artist, then kept */
+const artistMem = new Map(Object.entries(store.get('artistInfo') || {}));
+async function artistInfo(id) {
+  if (!id) return { g: [], img: '' };
+  if (artistMem.has(id)) return artistMem.get(id);
+  try {
+    const a = await api(`/artists/${id}`);
+    const v = { g: a.genres || [], img: pickImg(a.images, 160) || '' };
+    artistMem.set(id, v);
+    try { store.set('artistInfo', Object.fromEntries([...artistMem].slice(-600))); } catch { /* storage full: this session only */ }
+    return v;
+  } catch (e) { if (e.busy || e.auth) throw e; return { g: [], img: '' }; }
+}
+
+function smartStart() {
+  smart.on = true; smart.ctx = null; smart.since = 1; smart.note = '';
+  store.set('smart', true);
+  toast('Smart Shuffle: your music, with recommended songs mixed in');
+}
+function smartStop() {
+  if (!smart.on) return;
+  smart.on = false; smart.recs = []; smart.ctx = null; smart.token++; smart.loading = false; smart.note = '';
+  store.set('smart', false);
+}
+
+const smartSeen = store.get('smartSeen') || { songs: {}, artists: {} };  // when a song was suggested; artists whose picks you skip
+function smartMark(t, removed) {
+  smartSeen.songs[t.uri] = { t: Date.now(), ...(removed ? { x: 1 } : {}) };
+  const old = Object.entries(smartSeen.songs).sort((a, b) => b[1].t - a[1].t).filter(([, v]) => Date.now() - v.t < 120 * 864e5).slice(0, 800);
+  smartSeen.songs = Object.fromEntries(old);
+  store.set('smartSeen', smartSeen);
+}
+function smartDislike(t, n = 1) {
+  const id = t.ars?.[0]?.id; if (!id) return;
+  smartSeen.artists[id] = Math.min(5, (smartSeen.artists[id] || 0) + n);
+  store.set('smartSeen', smartSeen);
+}
+
+/* the songs of what's playing: they decide what fits, and are never recommended themselves */
+async function smartSource(ctx) {
+  if (state.demo) return demo.queue.map((t) => ({ ...t, ars: [{ id: t.artists, name: t.artists }], year: 0 }));
+  if (smartSrcCache.has(ctx)) return smartSrcCache.get(ctx);
+  const [, kind, id] = ctx.split(':');
+  const out = [];
+  const pages = async (path, n, max) => {
+    for (let o = 0; o < max; o += n) {
+      const r = await api(`${path}${path.includes('?') ? '&' : '?'}limit=${n}&offset=${o}`);
+      (r.items || []).forEach((i) => { const t = smartTrack(trackItem(i)); if (t) out.push(t); });
+      if (!r.next || (r.items || []).length < n) break;
+    }
+  };
+  try {
+    if (kind === 'playlist') {
+      try { await pages(`/playlists/${id}/items`, 50, 500); } catch (e) { if (e.busy || e.auth || out.length) throw e; await pages(`/playlists/${id}/tracks`, 50, 500); }
+    } else if (kind === 'collection' || /:collection$/.test(ctx)) await pages('/me/tracks', 50, 400);
+    else if (kind === 'album') { const a = await api(`/albums/${id}`); a.tracks.items.forEach((t) => { const x = smartTrack({ ...t, album: a }); if (x) out.push(x); }); }
+  } catch (e) { if (e.busy || e.auth) throw e; }  // a playlist Spotify won't show to apps: use the queue instead
+  if (!out.length) {
+    const q = await api('/me/player/queue');
+    [q.currently_playing, ...(q.queue || [])].forEach((t) => { const x = smartTrack(t); if (x) out.push(x); });
+  } else {
+    if (smartSrcCache.size > 5) smartSrcCache.delete(smartSrcCache.keys().next().value);
+    smartSrcCache.set(ctx, out);
+  }
+  return out;
+}
+
+async function smartPick(src, alive) {
+  const have = new Set(src.map(keyOf)), haveUri = new Set(src.map((t) => t.uri));
+  smart.recs.forEach((t) => have.add(keyOf(t)));
+  if (state.demo) return DEMO.more.filter((t) => !have.has(keyOf(t))).sort(() => Math.random() - 0.5).slice(0, 8);
+  const weight = new Map(), names = new Map();
+  src.forEach((t) => t.ars.forEach((a, i) => { if (a.id) { weight.set(a.id, (weight.get(a.id) || 0) + (i ? 0.5 : 1)); names.set(a.id, a.name); } }));
+  const ranked = [...weight].sort((a, b) => b[1] - a[1]);
+  const maxW = ranked[0]?.[1] || 1;
+  const years = src.map((t) => t.year).filter(Boolean).sort((a, b) => a - b), midYear = years[years.length >> 1] || 0;
+  // what you listen to: plays Adraxz saw in the last 60 days, and Spotify's list of your top songs
+  const loved = new Map(), fresh = new Set();
+  for (const r of await DB.load(Date.now() - 60 * 864e5).catch(() => [])) {
+    if (r.ai?.[0]) loved.set(r.ai[0], (loved.get(r.ai[0]) || 0) + r.ms);
+    if (r.t > Date.now() - 2 * 864e5) fresh.add(songKey(r.n, r.ar?.[0]));  // just heard it
+  }
+  const maxLoved = Math.max(1, ...loved.values());
+  const found = new Map();
+  const add = (raw, from, reason) => {
+    const t = smartTrack(raw); if (!t) return;
+    const k = keyOf(t);
+    if (have.has(k) || haveUri.has(t.uri) || fresh.has(k)) return;
+    const f = found.get(k) || { t, from: new Set(), reason };
+    f.from.add(from); found.set(k, f);
+  };
+  const ask = async (q, offset) => { try { return (await api(`/search?${new URLSearchParams({ q, type: 'track', limit: 10, offset })}`)).tracks?.items || []; } catch (e) { if (e.busy || e.auth) throw e; return []; } };
+  const clean = (s) => s.replace(/"/g, '');
+  // the two main artists, and three others: a different corner of the playlist every time
+  const chosen = ranked.slice(0, 2);
+  const rest = ranked.slice(2).map((x) => [x, Math.random() * (0.4 + x[1] / maxW)]).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0]);
+  for (const [id] of [...chosen, ...rest]) {
+    if (!alive()) return [];
+    const name = names.get(id);
+    (await ask(`artist:"${clean(name)}"`, Math.floor(Math.random() * 3) * 10)).filter((t) => (t.artists || []).some((a) => a.id === id)).forEach((t) => add(t, 'artist', `More from ${name}`));
+  }
+  const genres = new Map();
+  for (const [id, w] of ranked.slice(0, 5)) { if (!alive()) return []; (await artistInfo(id)).g.forEach((g) => genres.set(g, (genres.get(g) || 0) + w)); }
+  for (const [g] of [...genres].sort((a, b) => b[1] - a[1]).slice(0, 2)) {
+    if (!alive()) return [];
+    (await ask(`genre:"${clean(g)}"`, Math.floor(Math.random() * 4) * 10)).forEach((t) => add(t, 'genre', `Fits the ${g} here`));
+  }
+  for (const range of ['short_term', 'medium_term']) {
+    const top = await ensureFor('smartTop:' + range, () => apiPage(`/me/top/tracks?limit={n}&time_range=${range}`, 50)).catch((e) => { if (e.busy || e.auth) throw e; return null; });
+    for (const t of top?.items || []) {
+      const id = t.artists?.[0]?.id;
+      const fits = weight.has(id) || (artistMem.get(id)?.g || []).some((g) => genres.has(g));
+      if (fits) add(t, 'taste', 'You play this a lot');
+    }
+  }
+  const score = ({ t, from }) => {
+    const id = t.ars[0]?.id;
+    return Math.max(0, ...t.ars.map((a) => (weight.get(a.id) || 0) / maxW)) * 2.5 + (from.has('genre') ? 1.4 : 0) + (from.has('taste') ? 1 : 0)
+      + ((loved.get(id) || 0) / maxLoved) * 1.2 + (midYear && t.year ? 0.7 * Math.max(0, 1 - Math.abs(t.year - midYear) / 15) : 0)
+      - (smartSeen.artists[id] || 0) * 0.8 + Math.random() * 1.4;
+  };
+  const all = [...found.values()].map((f) => ({ ...f.t, reason: f.reason, s: score(f) })).sort((a, b) => b.s - a.s);
+  const rested = (t, ms) => { const v = smartSeen.songs[t.uri]; return !v || (!v.x && Date.now() - v.t > ms); };
+  let ok = all.filter((t) => rested(t, SMART_REST));
+  if (ok.length < 4) ok = all.filter((t) => rested(t, 5 * 864e5));  // small playlists: come back to one sooner
+  const out = [], count = {};
+  while (out.length < 12) {  // best first, never the same artist twice in a row or more than three times
+    const i = ok.findIndex((t) => t.ars[0]?.id !== out[out.length - 1]?.ars[0]?.id && (count[t.ars[0]?.id] || 0) < 3);
+    if (i < 0) break;
+    const [t] = ok.splice(i, 1);
+    count[t.ars[0]?.id] = (count[t.ars[0]?.id] || 0) + 1; out.push(t);
+  }
+  if (!out.length && ok.length) out.push(ok[0]);
+  return out;
+}
+
+async function smartPlan(more) {
+  const tok = more ? smart.token : ++smart.token;
+  const alive = () => smart.on && tok === smart.token;
+  if (!more) { smart.recs = []; smart.src = []; }
+  smart.loading = true; smart.note = ''; drawQueue();
+  try {
+    if (!smart.src.length) { const src = await smartSource(smart.ctx); if (!alive()) return; smart.src = src; }
+    const list = await smartPick(smart.src, alive);
+    if (!alive()) return;
+    smart.recs.push(...list);
+    if (!smart.recs.length) smart.note = 'Nothing new to recommend for this right now. It plays as a normal shuffle.';
+  } catch (e) {
+    if (!alive()) return;
+    smart.note = e.busy ? 'Spotify is busy. Recommendations come back in a moment.' : 'Couldn\u2019t get recommendations. It plays as a normal shuffle.';
+    if (e.busy) setTimeout(() => { if (alive() && !smart.recs.length) smartPlan(true); }, Math.max(3000, rate.until - Date.now() + 1500));
+  } finally { if (tok === smart.token) { smart.loading = false; drawQueue(); } }
+}
+
+const smartDue = () => smart.on && smart.since >= SMART_GAP && smart.recs.length > 0 && !smart.pushed.size && !smart.pushing && state.pb?.repeat_state !== 'track' && !DJ.on;
+async function smartPush() {  // hand the next pick to Spotify's queue
+  const t = smart.recs.shift(); smart.pushing = true;
+  try {
+    await api(`/me/player/queue?uri=${encodeURIComponent(t.uri)}`, { method: 'POST' });
+    smart.pushed.set(t.uri, { ...t, age: 0 }); smartMark(t);
+  } catch { smart.recs.unshift(t); smart.failedOn = smart.last; } finally { smart.pushing = false; }
+}
+function smartTick() {  // near the end of a song (earlier while minimized: timers run slower then)
+  if (state.demo || !state.pb?.is_playing || smart.failedOn === smart.last || !smartDue() || Date.now() < rate.until) return;
+  if (state.pb.item.duration_ms - curPos() < (document.hidden ? 75000 : 20000)) smartPush();
+}
+const smartIs = (it) => {
+  if (!it) return null;
+  for (const [uri, t] of smart.pushed) if (uri === it.uri || uri === it.linked_from?.uri || keyOf(t) === songKey(it.name, it.artists?.[0]?.name)) return t;
+  return null;
+};
+function smartStep() {  // on every player update
+  const pb = state.pb, it = pb?.item;
+  if (smart.on && it && (DJ.on || (!pb.shuffle_state && Date.now() > smart.grace))) smartStop();  // turned off here or on another device
+  if (it && it.uri !== smart.last) {
+    const was = smart.cur, len = Date.now() - smart.startedAt;
+    if (was && keyOf(was) === songKey(it.name, it.artists?.[0]?.name)) smart.last = it.uri;  // the same song, now with Spotify's own details
+    else {
+      if (was && len < 30000 && len < was.dur * 0.5) smartDislike(was);  // skipped: fewer picks like it
+      smart.last = it.uri; smart.startedAt = Date.now();
+      const t = smartIs(it);
+      smart.cur = t;
+      if (t) {
+        smart.pushed.delete(t.uri); smart.since = 0;
+        if (smart.dropped.delete(t.uri)) setTimeout(() => { if (state.pb?.item?.uri === it.uri) cmd.next(); }, 250);  // you removed it after Spotify had it
+      } else {
+        smart.since++;
+        for (const [u, x] of smart.pushed) if (++x.age > 4) smart.pushed.delete(u);
+      }
+      if (smart.on && smart.src.length && smart.recs.length < 3 && !smart.loading && Date.now() > smart.refillAt) { smart.refillAt = Date.now() + 6e5; smartPlan(true); }
+      if (!$('#queue').hidden) setTimeout(loadQueue, state.demo ? 0 : 900);
+    }
+  }
+  if (smart.on && it && (state.demo || !pb.optimistic) && !(smart.cur && !pb.context)) {
+    const ctx = pb.context?.uri || 'list';
+    if (ctx !== smart.ctx) { smart.ctx = ctx; smart.refillAt = 0; smartPlan(); }
+  }
+  // the button and the label
+  const mode = pb?.shuffle_state ? (smart.on ? 'smart' : 'on') : 'off';
+  P.shuffle.classList.toggle('smart', mode === 'smart');
+  P.shuffle.title = { off: 'Shuffle', on: 'Shuffle is on. Click for Smart Shuffle', smart: 'Smart Shuffle is on. Click to turn shuffle off' }[mode];
+  const tag = $('#recTag');
+  tag.hidden = !smart.cur;
+  if (smart.cur) tag.querySelector('span').textContent = `Recommended \u00b7 ${smart.cur.reason}`;
+}
+
+/* the queue: what plays next, with the recommendations marked */
+function toggleQueue() {
+  const box = $('#queue');
+  if (!box.hidden) { box.hidden = true; return; }
+  $('#devices').hidden = true;
+  smart.queue = null; box.hidden = false; drawQueue(); loadQueue();
+}
+async function loadQueue() {
+  if ($('#queue').hidden) return;
+  if (state.demo) smart.queue = Array.from({ length: 12 }, (_, i) => demo.queue[(demo.idx + 1 + i) % demo.queue.length]);
+  else {
+    try { smart.queue = ((await api('/me/player/queue')).queue || []).map((t) => normTrack(t)).filter(Boolean); } catch (e) {
+      if (e.auth) return;
+      smart.queue = smart.queue || []; smart.queue.error = e.busy ? 'Spotify is busy. Open the queue again in a moment.' : 'Couldn\u2019t load the queue.';
+    }
+  }
+  drawQueue();
+}
+function drawQueue() {
+  const box = $('#queue');
+  if (box.hidden) return;
+  const own = smart.queue || [], out = [];
+  let since = smart.since, r = 0;
+  const waiting = own.some((t) => smartIs({ ...t, artists: [{ name: t.artists.split(', ')[0] }] }));
+  for (const t of own.slice(0, 20)) {
+    const rec = smartIs({ ...t, artists: [{ name: t.artists.split(', ')[0] }] });
+    if (rec) { if (!smart.dropped.has(rec.uri)) out.push({ ...t, uri: rec.uri, reason: rec.reason }); since = 0; continue; }
+    if (smart.on && since >= SMART_GAP && smart.recs[r] && !(waiting && !out.length)) { out.push(smart.recs[r++]); since = 0; }
+    out.push(t); since++;
+  }
+  const sub = !smart.on ? '' : smart.loading && !smart.recs.length ? 'Finding songs that fit\u2026' : smart.note || 'Picked from this music\u2019s artists and genres and what you play. Spotify doesn\u2019t share a song\u2019s mood with apps.';
+  box.innerHTML = `<h4>Next up${smart.on ? `<span class="q-smart">${SPARK}Smart Shuffle</span>` : ''}</h4>${sub ? `<p>${esc(sub)}</p>` : ''}
+    <div class="q-list">${out.map((t) => `<div class="q-row${t.reason ? ' rec' : ''}"><img loading="lazy" src="${esc(t.img)}" alt=""><div><b>${esc(t.name)}</b><small>${esc(t.artists)}</small>${t.reason ? `<small class="q-why">${SPARK}Recommended \u00b7 ${esc(t.reason)}</small>` : ''}</div>${t.reason ? `<button data-drop="${esc(t.uri)}" title="Remove this recommendation"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>` : ''}</div>`).join('')
+      || `<div class="empty">${smart.queue ? esc(smart.queue.error || 'Nothing is queued.') : 'Loading\u2026'}</div>`}</div>`;
+}
+function smartRemove(uri) {
+  const i = smart.recs.findIndex((t) => t.uri === uri);
+  const t = i >= 0 ? smart.recs.splice(i, 1)[0] : smart.pushed.get(uri);
+  if (!t) return;
+  if (i < 0) smart.dropped.add(uri);  // already in Spotify's queue, which apps can't edit: it gets skipped
+  smartMark(t, true); drawQueue();
+}
+
+/* ------------------------------------------------------------------ listening history
+   Weekly Diagnosis counts real plays only: the seconds Adraxz sees a song playing (on any
+   device), plus what Spotify's own "recently played" list adds from while Adraxz was closed.
+   Everything is kept in Adraxz's folder on this PC (localStorage in a browser preview). */
+async function dbHost() {
+  if (!window.chrome?.webview) return null;  // a browser preview
+  for (let i = 0; i < 40; i++) { if (host()?.listening_add) return host(); await sleep(250); }
+  throw new Error('Adraxz isn\u2019t ready to save yet');  // never keep history in the wrong place
+}
+const DB = {
+  async add(recs) {
+    if (!recs.length) return;
+    const h = await dbHost();
+    if (h?.listening_add) return h.listening_add(recs);
+    store.set('lsHist', [...(store.get('lsHist') || []), ...recs]);
+  },
+  async load(from) {
+    const h = await dbHost();
+    const all = h?.listening_load ? await h.listening_load(from) : (store.get('lsHist') || []).filter((r) => r.t >= from);
+    const seen = new Set(), me = userId();
+    return all.filter((r) => { const k = r.t + r.id; if (seen.has(k) || (r.u && r.u !== me)) return false; seen.add(k); return true; }).sort((a, b) => a.t - b.t);
+  },
+  async reports() { const h = await dbHost(); return (h?.diagnosis_load ? await h.diagnosis_load() : store.get('lsDiag')) || {}; },
+  async save(all) { const h = await dbHost(); return h?.diagnosis_save ? h.diagnosis_save(all) : store.set('lsDiag', all); },
+};
+const userId = () => state.me?.id || store.get('meId') || '';
+
+const listen = { cur: null, at: 0, savedAt: 0 };
+const isSong = (it) => !!it?.id && (it.type || 'track') === 'track' && /^spotify:track:/.test(it.uri || '');
+function playRec(it, t, e, ms, src) {
+  return { t: Math.round(t), e: Math.round(e), ms: Math.round(ms), id: it.id, uri: it.uri, n: it.name, ar: (it.artists || []).map((a) => a.name), ai: (it.artists || []).map((a) => a.id || ''),
+    al: it.album?.name || '', ali: it.album?.id || '', im: pickImg(it.album?.images, 300) || '', d: it.duration_ms, src, u: userId() };
+}
+const listenRec = () => { const c = listen.cur; return { ...playRec(c.item, c.start, c.last, c.ms, 'a'), ...(c.cont ? { c: 1 } : {}) }; };
+function listenClose() {
+  const c = listen.cur; listen.cur = null;
+  if (c && c.ms >= 5000) { listen.cur = c; const r = listenRec(); listen.cur = null; DB.add([r]).then(() => store.del('listenNow'), () => {}); } else store.del('listenNow');
+}
+function listenStep() {
+  const now = performance.now(), dt = now - listen.at; listen.at = now;
+  if (state.demo) return;
+  const pb = state.pb, it = pb?.item, c = listen.cur;
+  const pos = it ? curPos() : 0;
+  if (c) {
+    if (c.playing) { const add = Math.max(0, Math.min(dt, 65000, c.dur - c.pos + 300)); if (c.pos < c.dur) { c.ms += add; c.last = Date.now(); } }
+    const same = it?.id === c.item.id;
+    if (!same || (c.pos > c.dur * 0.9 && pos < c.dur * 0.1 && c.ms > c.dur * 0.5)) listenClose();
+  }
+  if (!listen.cur && isSong(it)) listen.cur = { item: it, start: Date.now(), last: Date.now(), ms: 0, dur: it.duration_ms || 1 };
+  if (listen.cur) {
+    Object.assign(listen.cur, { pos, playing: !!pb.is_playing });
+    if (it.album?.name) listen.cur.item = it;  // Spotify's full details, once they are here
+    if (now - listen.savedAt > 15000 && listen.cur.ms >= 5000) { listen.savedAt = now; store.set('listenNow', listenRec()); }
+  }
+}
+function listenSplit() {  // midnight between two weeks: each week keeps its own part of the song
+  const c = listen.cur; if (!c || c.ms < 5000) return Promise.resolve();
+  const r = listenRec();
+  Object.assign(c, { start: Date.now(), last: Date.now(), ms: 0, cont: true });
+  return DB.add([r]);
+}
+async function listenBackfill() {  // plays Spotify knows of and Adraxz didn't see
+  const r = await apiPage('/me/player/recently-played?limit={n}', 50);
+  const list = (r.items || []).filter((i) => isSong(i.track)).map((i) => ({ it: i.track, p: Date.parse(i.played_at) })).sort((a, b) => a.p - b.p);
+  if (!list.length) return;
+  const known = await DB.load(list[0].p - 864e5);
+  if (listen.cur) known.push(listenRec());
+  const add = [];
+  list.forEach(({ it, p }, i) => {
+    const k = songKey(it.name, it.artists?.[0]?.name);
+    if (known.some((x) => (x.id === it.id || songKey(x.n, x.ar?.[0]) === k) && (x.p === p || (p >= x.t - 120000 && p <= Math.max(x.e, x.t + x.ms) + 120000)))) return;
+    if (Date.now() - p < 90000) return;  // still being counted, or about to be
+    // Spotify gives no listening time: at most the song's length, and never more than the time since the song before it
+    const ms = Math.min(it.duration_ms, i ? p - list[i - 1].p : it.duration_ms);
+    if (ms >= 5000) add.push({ ...playRec(it, p - ms, p, ms, 's'), p });
+  });
+  await DB.add(add);
+}
+
+/* ------------------------------------------------------------------ Weekly Diagnosis */
+const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const weekStart = (d) => { const x = new Date(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate() - ((x.getDay() + 6) % 7)); };  // Monday 00:00 here
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const weekKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const keyDate = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+function weekLabel(k, short) {
+  const a = keyDate(k), b = addDays(a, 6), mon = (d) => d.toLocaleDateString('en-GB', { month: short ? 'short' : 'long' });
+  return a.getMonth() === b.getMonth() ? `${a.getDate()}\u2013${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} \u2013 ${b.getDate()} ${mon(b)}`;
+}
+const hm = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const andList = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
+
+const weekly = { all: null, busy: false, week: null };
+async function weeklyMeta() {
+  weekly.loading ||= DB.reports().catch((e) => { weekly.loading = null; throw e; });
+  weekly.all = await weekly.loading;
+  return (weekly.all[userId()] ||= { since: 0, known: [], reports: {}, empty: {}, seen: '' });
+}
+const weeklySave = () => DB.save(weekly.all);
+
+async function buildReport(from, to, meta, live) {
+  const a = from.getTime(), b = to.getTime();
+  const all = await DB.load(0);
+  const recs = all.filter((r) => r.t >= a && r.t < b);
+  const isPlay = (r) => !r.c && (r.ms >= 30000 || r.ms >= r.d * 0.9);  // Spotify's rule: a play is 30 seconds
+  const plays = recs.filter(isPlay);
+  if (!plays.length) return null;
+  const group = (key, make) => {
+    const m = new Map();
+    recs.forEach((r) => { const k = key(r); if (!k) return; const g = m.get(k) || { ...make(r), ms: 0, plays: 0 }; g.ms += r.ms; if (isPlay(r)) g.plays++; m.set(k, g); });
+    return [...m.values()].filter((g) => g.plays).sort((x, y) => y.plays - x.plays || y.ms - x.ms);
+  };
+  const songs = group((r) => songKey(r.n, r.ar[0]), (r) => ({ id: r.id, uri: r.uri, name: r.n, artists: r.ar.join(', '), album: r.al, img: r.im, dur: r.d }));
+  const artists = group((r) => r.ar[0], (r) => ({ id: r.ai[0], name: r.ar[0] }));
+  const albums = group((r) => r.ali || r.al, (r) => ({ id: r.ali, name: r.al, artist: r.ar[0], img: r.im }));
+  const days = Array(7).fill(0), hours = Array(24).fill(0);
+  recs.forEach((r) => { const d = new Date(r.t); days[(d.getDay() + 6) % 7] += r.ms; hours[d.getHours()] += r.ms; });
+  const total = recs.reduce((s, r) => s + r.ms, 0), est = recs.filter((r) => r.src === 's');
+  // new artists: not in earlier plays, nor among the artists Spotify listed as your favourites when tracking began
+  const before = new Set([...(meta.known || []), ...all.filter((r) => r.t < a).map((r) => r.ai[0])]);
+  const canTellNew = before.size > 0;
+  const fresh = canTellNew ? artists.filter((x) => x.id && !before.has(x.id)) : [];
+  // genres: Spotify lists them per artist, and not for everyone
+  const tally = new Map(); let covered = 0, asked = 0;
+  for (const x of artists.slice(0, 12)) {
+    let info; try { info = await artistInfo(x.id); } catch { break; }
+    asked++; x.img = info.img;
+    if (info.g.length) { covered++; info.g.forEach((g) => tally.set(g, (tally.get(g) || 0) + x.ms)); }
+  }
+  const genre = [...tally].sort((x, y) => y[1] - x[1])[0];
+  const pk = weekKey(addDays(from, -7)), p = meta.reports[pk];
+  const r = { key: weekKey(from), live: !!live, total, plays: plays.length, songs: songs.slice(0, 30), nSongs: songs.length, artists: artists.slice(0, 10), nArtists: artists.length, album: albums[0] || null,
+    days, hours, est: { n: est.length, ms: est.reduce((s, x) => s + x.ms, 0) }, canTellNew, fresh: fresh.slice(0, 8).map((x) => ({ id: x.id, name: x.name })), nFresh: fresh.length,
+    freshMs: fresh.reduce((s, x) => s + x.ms, 0), genre: genre ? { name: genre[0], covered, asked } : null, genreAsked: asked,
+    partial: meta.since > a ? meta.since : 0, prev: p ? { total: p.total, plays: p.plays, artist: p.artists[0]?.name, song: p.songs[0]?.name, nArtists: p.nArtists, partial: !!p.partial } : null, made: Date.now() };
+  r.text = weekText(r);
+  return r;
+}
+
+/* The description. Every phrase needs numbers behind it; a week with few plays says so. */
+function weekText(r) {
+  const top = r.artists[0], bySong = [...r.songs].sort((a, b) => b.ms - a.ms)[0];
+  if (r.plays < 8) return `A quiet week: ${plural(r.plays, 'play')} so far, mostly ${top.name}. There isn\u2019t enough yet to describe your habits.`.replace(' so far', r.live ? ' so far' : '');
+  const sum = (from, to) => r.hours.reduce((s, ms, h) => s + ((from < to ? h >= from && h < to : h >= from || h < to) ? ms : 0), 0) / r.total;
+  const parts = [['late-night listening', sum(22, 5)], ['morning listening', sum(5, 12)], ['afternoon listening', sum(12, 17)], ['evening listening', sum(17, 22)]].sort((a, b) => b[1] - a[1]);
+  const is = [];
+  if (parts[0][1] >= 0.38) is.push(parts[0][0]);
+  if ((r.days[5] + r.days[6]) / r.total >= 0.5) is.push('a busy weekend');
+  if (r.songs.reduce((s, x) => s + (x.plays >= 3 ? x.plays : 0), 0) / r.plays >= 0.4) is.push('songs on repeat');
+  if (r.canTellNew && r.freshMs / r.total >= 0.3) is.push('a run of new artists');
+  else if (r.canTellNew && r.freshMs / r.total <= 0.12) is.push('familiar artists');
+  if (r.genre && r.genre.covered >= 3 && is.length < 3) is.push(r.genre.name);
+  const n = r.days.filter((x) => x >= 60000).length;
+  const out = [is.length ? `Your week ${r.live ? 'so far is' : 'was'} defined by ${andList(is.slice(0, 3))}.` : `You listened on ${plural(n, 'day')} this week, to ${plural(r.nArtists, 'artist')}.`];
+  const lead = bySong.ms / r.total >= 0.15 && bySong.plays >= 2;
+  out.push(`${top.name} ${r.live ? 'is' : 'was'} your most-played artist${lead ? `, while ${bySong.name} ${r.live ? 'takes up most of' : 'dominated'} your listening time` : ` with ${plural(top.plays, 'play')}`}.`.replace('takes up most of', 'leads'));
+  return out.join(' ');
+}
+
+/* Monday 00:00 (or the next start after it): finish last week's report, and say so once */
+async function weeklyRun() {
+  if (state.demo || weekly.busy || !userId()) return;
+  weekly.busy = true;
+  try {
+    const meta = await weeklyMeta(), now = new Date(), cur = weekStart(now);
+    if (!meta.since) {
+      const ids = new Set();
+      for (const range of ['medium_term', 'long_term']) { try { (await apiPage(`/me/top/artists?limit={n}&time_range=${range}`, 50)).items.forEach((x) => ids.add(x.id)); } catch (e) { if (e.busy) return; /* else: signed in before Adraxz asked for this */ } }
+      meta.since = Date.now(); meta.known = [...ids];
+      await weeklySave();
+    }
+    await listenSplitIfNew(cur);
+    try { await listenBackfill(); } catch (e) { if (e.busy) return; }  // Spotify is busy: the next minute tries again
+    let made = false;
+    for (let w = weekStart(new Date(meta.since)); w < cur; w = addDays(w, 7)) {
+      const k = weekKey(w);
+      if (meta.reports[k] || meta.empty[k]) continue;
+      const r = await buildReport(w, addDays(w, 7), meta);
+      if (r) meta.reports[k] = r; else meta.empty[k] = 1;
+      made = true;
+    }
+    if (made) { await weeklySave(); if (state.view?.name === 'diagnosis') render(); }
+    weekly.week = weekKey(cur);
+    weeklyPopup(meta, weekKey(addDays(cur, -7)));
+  } finally { weekly.busy = false; }
+}
+const listenSplitIfNew = (cur) => (listen.cur && listen.cur.start < cur.getTime() ? listenSplit() : Promise.resolve());
+
+function weeklyPopup(meta, key) {
+  if (!meta.reports[key] || meta.seen >= key) return;
+  const show = () => {
+    if (document.hidden || meta.seen >= key) return;
+    document.removeEventListener('visibilitychange', show);
+    meta.seen = key; weeklySave();  // once per diagnosis, whatever you click
+    const card = $('#weekly');
+    card.classList.remove('out'); card.hidden = false;
+    const close = () => { card.classList.add('out'); setTimeout(() => { card.hidden = true; }, 260); };
+    $('#weeklyNo').onclick = close;
+    $('#weeklyGo').onclick = () => { close(); if (npOpen) closeNP(); go({ name: 'diagnosis', week: key }); };
+  };
+  if (document.hidden) document.addEventListener('visibilitychange', show); else show();
+}
+
+VIEWS.diagnosis = async ({ week }) => {
+  const kind = '<div class="kind">Weekly Diagnosis</div>';
+  if (state.demo) return `<div class="dg">${kind}<h1>Your week in music</h1><p class="dg-text">Connect Spotify and Adraxz starts counting what you play. It doesn\u2019t make up numbers for the sample music.</p></div>`;
+  const meta = await weeklyMeta(), cur = weekStart(new Date()), curKey = weekKey(cur);
+  const keys = Object.keys(meta.reports).sort().reverse();
+  const key = week || keys[0] || curKey;
+  const r = key === curKey ? await buildReport(cur, addDays(cur, 7), meta, true) : meta.reports[key];
+  const next = addDays(cur, 7).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const others = keys.filter((k) => k !== key);
+  const past = others.length ? `${secHead(r?.live === false && key !== keys[0] ? 'Other diagnoses' : 'Previous diagnoses')}<div class="dg-past">${others.map((k) => `<button data-week="${k}"><b>${weekLabel(k)}</b><small>${hm(meta.reports[k].total)} \u00b7 ${esc(meta.reports[k].artists[0].name)}</small></button>`).join('')}</div>` : '';
+  if (!r) return `<div class="dg">${kind}<h1>${weekLabel(key)}</h1><p class="dg-text">Nothing counted yet this week. Play something and it shows up here. ${keys.length ? 'The next' : 'Your first'} diagnosis comes on ${next}.</p>${past}</div>`;
+
+  const lk = 'l' + (++listSeq), five = r.songs.slice(0, 5);
+  lists.set(lk, { tracks: r.songs, ctx: null });
+  const s = r.songs[0], a = r.artists[0], p = r.prev, max = Math.max(...r.days, 1);
+  const diff = p ? r.total - p.total : 0;
+  const stat = (label, value, sub, open) => `<div class="dg-stat"${open ? ` data-open="${esc(open)}"` : ''}><small>${label}</small><b title="${esc(value)}">${esc(value)}</b><span>${esc(sub || '')}</span></div>`;
+  const change = [];
+  if (p && !r.live) {
+    change.push(['Listening time', Math.abs(diff) < 60000 ? 'About the same' : `${hm(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'}`]);
+    change.push(['Plays', r.plays === p.plays ? 'The same' : `${Math.abs(r.plays - p.plays).toLocaleString()} ${r.plays > p.plays ? 'more' : 'fewer'}`]);
+    change.push(['Top artist', p.artist === a.name ? `Still ${a.name}` : `${p.artist} \u2192 ${a.name}`]);
+    change.push(['Artists played', `${p.nArtists} \u2192 ${r.nArtists}`]);
+  }
+  const notes = [];
+  if (r.partial) notes.push(`Adraxz started counting on ${new Date(r.partial).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, so this week isn\u2019t complete.`);
+  if (r.est.n) notes.push(`${plural(r.est.n, 'play')} (about ${hm(r.est.ms)}) came from Spotify\u2019s recently played list, from while Adraxz was closed. Their listening time is estimated.`);
+  notes.push('Spotify shows apps only your last 50 plays, so a long time without Adraxz can leave gaps.');
+  if (p?.partial) notes.push('The week before wasn\u2019t complete, so the comparison is rough.');
+  return `<div class="dg">
+    <div class="dg-head"><div>${kind}<h1>${weekLabel(key)}</h1></div>
+      ${r.live ? `<span class="dg-live">So far. The diagnosis comes on ${next}</span>` : `<div class="dg-acts"><button class="pill line" data-week="${curKey}">This week so far</button><button class="pill line" data-weeklist="${key}">${r.playlist ? 'Open playlist' : 'Create playlist'}</button></div>`}</div>
+    <p class="dg-text">${esc(r.text)}</p>
+    <div class="dg-feature"><img src="${esc(s.img || fallbackArt(s.id))}" alt=""><div><small>Most played song</small><h2>${esc(s.name)}</h2><p>${esc(s.artists)}</p><p class="dim">${plural(s.plays, 'play')} \u00b7 ${hm(s.ms)}</p>
+      <button class="pill white" data-weekplay="${lk}">${ICON.play} Play</button></div></div>
+    <div class="dg-stats">
+      ${stat('Listening time', hm(r.total), p && !r.live && Math.abs(diff) >= 60000 ? `${hm(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the week before` : plural(r.plays, 'play'))}
+      ${stat('Top artist', a.name, `${plural(a.plays, 'play')} \u00b7 ${hm(a.ms)}`, a.id && 'artist:' + a.id)}
+      ${stat('Top album', r.album?.name || '\u2013', r.album ? `${r.album.artist} \u00b7 ${plural(r.album.plays, 'play')}` : '', r.album?.id && 'album:' + r.album.id)}
+      ${stat('Top genre', r.genre ? r.genre.name : 'Not available', r.genre ? `Listed for ${r.genre.covered} of your top ${r.genre.asked} artists` : 'Spotify lists no genre for these artists')}
+    </div>
+    ${secHead('Listening activity')}
+    <div class="dg-graph">${r.days.map((ms, i) => `<div title="${DAY[i]}: ${hm(ms)}"><small>${ms >= 60000 ? hm(ms) : ''}</small><i style="height:${ms ? Math.max(2, ms / max * 100).toFixed(1) : 0}%"${ms === max ? ' class="max"' : ''}></i><span>${DAY[i]}</span></div>`).join('')}</div>
+    <div class="dg-cols"><div>${secHead('Top songs')}<div class="songs">${five.map((t, i) => `<div class="row dg-song" data-list="${lk}" data-i="${i}" data-id="${esc(t.id)}"><div class="num">${i + 1}</div><img src="${esc(t.img || fallbackArt(t.id))}" alt=""><div class="dg-two"><b>${esc(t.name)}</b><small>${esc(t.artists)}</small></div><div class="r-dur">${plural(t.plays, 'play')}</div></div>`).join('')}</div></div>
+      <div>${secHead('Top artists')}<div class="songs">${r.artists.slice(0, 5).map((x, i) => `<div class="dg-song dg-artist"${x.id ? ` data-open="artist:${esc(x.id)}"` : ''}><div class="num">${i + 1}</div><img src="${esc(x.img || fallbackArt(x.id || x.name))}" alt=""><div class="dg-two"><b>${esc(x.name)}</b><small>${hm(x.ms)}</small></div><div class="r-dur">${plural(x.plays, 'play')}</div></div>`).join('')}</div></div></div>
+    ${secHead('New artists')}
+    ${!r.canTellNew ? '<div class="dg-text dim">Adraxz needs an earlier week to know who is new to you.</div>' : r.nFresh ? `<div class="dg-new">${r.fresh.map((x) => `<button data-open="artist:${esc(x.id)}">${esc(x.name)}</button>`).join('')}${r.nFresh > r.fresh.length ? `<span>and ${r.nFresh - r.fresh.length} more</span>` : ''}</div>` : '<div class="dg-text dim">No artist you hadn\u2019t played before.</div>'}
+    ${change.length ? `${secHead('Compared with the week before')}<div class="dg-change">${change.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>` : r.live ? '' : `${secHead('Compared with the week before')}<div class="dg-text dim">There is no earlier diagnosis to compare with yet.</div>`}
+    ${past}
+    <p class="dg-notes">${notes.map(esc).join(' ')}</p></div>`;
+};
+
+async function weekPlaylist(key) {
+  const meta = await weeklyMeta(), r = meta.reports[key]; if (!r) return;
+  if (r.playlist) return go({ name: 'detail', kind: 'playlist', id: r.playlist });
+  try {
+    const p = await makePlaylist(`Weekly Diagnosis ${weekLabel(key, true)}`);
+    const body = { uris: r.songs.map((t) => t.uri) };
+    try { await api(`/playlists/${p.id}/items`, { method: 'POST', body }); } catch (e) {
+      if (![400, 403, 404, 405].includes(e.status)) throw e;
+      await api(`/playlists/${p.id}/tracks`, { method: 'POST', body });
+    }
+    r.playlist = p.id; await weeklySave();
+    delete cache.playlists; toast(`Created a playlist with your ${plural(r.songs.length, 'most-played song')}`); render();
+  } catch (e) { handleErr(e); }
+}
+function weeklyStart() {  // after signing in
+  const left = store.get('listenNow');  // the song that played when Adraxz was closed
+  if (left) DB.add([left]).then(() => { if (store.get('listenNow')?.t === left.t) store.del('listenNow'); }, () => {});
+  setInterval(listenStep, 1000);
+  window.addEventListener('pagehide', () => { if (listen.cur?.ms >= 5000) store.set('listenNow', listenRec()); });
+  let backAt = Date.now();
+  setTimeout(weeklyRun, 4000);
+  setInterval(() => {
+    if (weekly.week !== weekKey(weekStart(new Date()))) weeklyRun();
+    else if (Date.now() - backAt > 36e5) { backAt = Date.now(); listenBackfill().catch(() => {}); }
+  }, 60000);
 }
 
 /* ------------------------------------------------------------------ chrome & events */
@@ -1722,7 +2303,6 @@ function bind() {
     $('#q').value = ''; go({ name: b.dataset.tab });
     if (b.dataset.tab === 'search') $('#q').focus();
   });
-  $('#sideNew').onclick = createPlaylist;
   $('#sidePl').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     $('#q').value = '';
@@ -1740,6 +2320,12 @@ function bind() {
 
   $('#content').addEventListener('click', (e) => {
     const t = e.target;
+    const wk = t.closest('[data-week]');
+    if (wk) return go({ name: 'diagnosis', week: wk.dataset.week });
+    const wl = t.closest('[data-weeklist]');
+    if (wl) { wl.disabled = true; return weekPlaylist(wl.dataset.weeklist).finally(() => { wl.disabled = false; }); }
+    const wp = t.closest('[data-weekplay]');
+    if (wp) return playFromList(wp.dataset.weekplay, 0);
     const pc = t.closest('[data-playctx]');
     if (pc) { e.stopPropagation(); return playCtx(pc.dataset.playctx, !!pc.dataset.shuffle); }
     const row = t.closest('.row');
@@ -1768,6 +2354,8 @@ function bind() {
   P.play.onclick = cmd.toggle; P.next.onclick = cmd.next; P.prev.onclick = cmd.prev;
   P.shuffle.onclick = cmd.shuffle; P.repeat.onclick = cmd.repeat; P.mute.onclick = cmd.mute;
   P.like.onclick = toggleLike; P.devices.onclick = toggleDevices;
+  $('#pQueue').onclick = toggleQueue;
+  $('#queue').addEventListener('click', (e) => { const d = e.target.closest('[data-drop]'); if (d) { e.stopPropagation(); smartRemove(d.dataset.drop); } });
   $('#devices').addEventListener('click', (e) => { const d = e.target.closest('[data-dev]'); if (d) transferTo(d.dataset.dev); });
 
   $('#wMin').onclick = () => host()?.minimize();
@@ -1793,12 +2381,13 @@ function bind() {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#settings, #gear, #brand, .modal, .toast')) closeSettings();
     if (!e.target.closest('#devices, #pDevices')) $('#devices').hidden = true;
+    if (!e.target.closest('#queue, #pQueue')) $('#queue').hidden = true;
   });
   document.addEventListener('keydown', (e) => {
     const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName);
     if (e.key === 'Escape') {
       if (npOpen && !typing && $('#connect').hidden) { closeNP(); return; }
-      closeSettings(); $('#devices').hidden = true; $('#connect').hidden = true;
+      closeSettings(); $('#devices').hidden = true; $('#queue').hidden = true; $('#connect').hidden = true;
       if (typing) document.activeElement.blur();
     }
     if (typing) return;
@@ -2069,8 +2658,9 @@ async function init() {
     state.pb.progress_ms = 72000;
     if (settings.rememberVolume && store.get('lastVolume') != null) state.pb.device.volume_percent = store.get('lastVolume');
   } else {
-    api('/me').then((me) => { state.me = me; if (!$('#settings').hidden) renderSettings(); updateWelcome(); }).catch(() => {});
+    api('/me').then((me) => { state.me = me; store.set('meId', me.id); if (!$('#settings').hidden) renderSettings(); updateWelcome(); }).catch(() => {});
     startWebPlayer();
+    weeklyStart();
     await syncPlayback();
     restoreVolume();
     setInterval(() => { if (Date.now() - lastSyncAt >= syncEvery() - 150) syncPlayback(); }, 1000);

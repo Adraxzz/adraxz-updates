@@ -75,3 +75,6 @@ svg.solid { fill: currentColor; stroke: none; }
 .w.paused .play .i-play { display: block; }
 .w.paused .play .i-pause { display: none; }
 .w.empty .ctl { opacity: .35; pointer-events: none; }
+#shuffle { position: relative; }
+#shuffle .spark { display: none; position: absolute; top: 0; right: 0; width: 9px; height: 9px; }
+#shuffle.smart .spark { display: block; }
